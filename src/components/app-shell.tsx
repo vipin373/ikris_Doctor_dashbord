@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import {
-  FlaskConical, Syringe,
+  CalendarClock, FlaskConical, Microscope, Syringe,
   Activity, AlertTriangle, BarChart3, Bell, Briefcase, Cake, CalendarDays, ChevronDown, ChevronsLeft, ChevronsRight, Dna, FileSpreadsheet,
   FileText, Globe2, HeartPulse, Inbox, LayoutDashboard, LayoutGrid, LogOut, Loader2, Menu, MessageSquareHeart, Pill, RefreshCw, Search, Send, Shield, Sparkles, Stethoscope,
   UserPlus, Users, X,
@@ -35,6 +35,8 @@ function useNav(): NavItem[] {
   const items: NavItem[] = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/reminders", label: "Reminders", icon: Bell },
+    { href: "/scheduler", label: "Reminder Scheduler", icon: CalendarClock },
+    { href: "/drug-workspace", label: "Drug Updates", icon: Microscope },
     { href: "/doctors", label: "Doctors", icon: Stethoscope },
   ];
   if (me.departments.includes("NPP")) {
@@ -130,7 +132,7 @@ function SubNav({ items, onNavigate, isActive, search }: { items: NavItem[]; onN
 }
 
 const PAGE_TITLES: [string, string][] = [
-  ["/dashboard", "Dashboard"], ["/reminders", "Reminders"], ["/doctors", "Doctors"], ["/npp/categories", "NPP · Categories"],
+  ["/dashboard", "Dashboard"], ["/reminders", "Reminders"], ["/scheduler", "Reminder Scheduler"], ["/drug-workspace", "Drug Intelligence"], ["/doctors", "Doctors"], ["/npp/categories", "NPP · Categories"],
   ["/npp/groups", "NPP · Groups"], ["/npp/outreach", "NPP · Campaigns"], ["/npp/inbox", "NPP · Replies"], ["/npp/analytics", "NPP · Analytics"],
   ["/npp", "NPP"], ["/rare-diseases", "Rare Diseases"], ["/new-doctors", "New Doctors"], ["/fda", "FDA"], ["/ema", "EMA"], ["/pmda", "PMDA"],
   ["/drug-intel", "International Drug Intelligence"], ["/templates", "Email Templates"], ["/calendar", "Calendar"], ["/birthdays", "Birthdays"],
