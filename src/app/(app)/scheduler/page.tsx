@@ -58,7 +58,22 @@ export default function SchedulerPage() {
     });
   }, []);
 
+  // Doctors picked on the Doctor Discovery page arrive through sessionStorage.
+  React.useEffect(() => {
+    if (!doctors.data) return;
+    try {
+      const raw = sessionStorage.getItem("ikris.scheduler.add");
+      if (!raw) return;
+      sessionStorage.removeItem("ikris.scheduler.add");
+      const ids: string[] = JSON.parse(raw);
+      const docs = ids.map((id) => byId.get(id)).filter(Boolean) as SchedDoctor[];
+      if (docs.length) { add(docs); setTab("schedule"); }
+    } catch { /* ignore */ }
+  }, [doctors.data, byId, add]);
+
   const c = reminders.data?.counts;
+  const sent = useQuery({ queryKey: ["sched-sent"], queryFn: () => api.get<SentHistory>("/scheduler/sent-history"), staleTime: 120_000 });
+  const t = sent.data?.totals;
   return (
     <div>
       <PageHeader
@@ -66,6 +81,9 @@ export default function SchedulerPage() {
         description="Pick doctors, choose when to remind, save groups. Nothing is sent from here — messages still go through preview and approval."
         actions={
           <div className="flex items-center gap-4 rounded-lg border border-line bg-[#0f1e38] px-4 py-2 text-[12px] text-ink-soft">
+            <span className="flex items-center gap-1"><Mail className="h-3.5 w-3.5 text-[#3db5f2]" /> Total Email <b className="ml-1 text-ink">{t ? t.EMAIL.messages.toLocaleString("en-IN") : "–"}</b></span>
+            <span className="flex items-center gap-1"><MessageCircle className="h-3.5 w-3.5 text-[#3ddcb1]" /> Total WhatsApp <b className="ml-1 text-ink">{t ? t.WHATSAPP.messages.toLocaleString("en-IN") : "–"}</b></span>
+            <span className="h-4 w-px bg-line" />
             <span>Scheduled <b className="ml-1 text-ink">{c?.scheduled ?? "–"}</b></span>
             <span>Pending <b className="ml-1 text-ink">{c?.pending ?? "–"}</b></span>
             <span>Overdue <b className={cn("ml-1", c?.overdue ? "text-[#f07f7f]" : "text-ink")}>{c?.overdue ?? "–"}</b></span>
@@ -100,8 +118,10 @@ function ScheduleTab({ doctors, loading, dropped, setDropped, add, reminders, gr
   add: (d: SchedDoctor[]) => void; reminders?: RemindersResponse; groupId: string | null; setGroupId: (id: string | null) => void;
 }) {
   const qc = useQueryClient();
-  const [days, setDays] = React.useState(15);
-  const [custom, setCustom] = React.useState("");
+  // Email sequence: Email 1 is required, Email 2 / 3 optional. Each interval counts from the previous email.
+  const [steps, setSteps] = React.useState<{ on: boolean; days: number; custom: string }[]>([
+    { on: true, days: 7, custom: "" }, { on: false, days: 15, custom: "" }, { on: false, days: 30, custom: "" },
+  ]);
   const [ch, setCh] = React.useState({ wa: true, em: true });
   const [readListen, setReadListen] = React.useState(true);
   const [reRemind, setReRemind] = React.useState("15");
@@ -128,18 +148,28 @@ function ScheduleTab({ doctors, loading, dropped, setDropped, add, reminders, gr
       (!q || d.name.toLowerCase().includes(q) || (d.institute ?? "").toLowerCase().includes(q) || (d.city ?? "").toLowerCase().includes(q)));
   }, [all, f]);
 
-  const interval = custom ? Math.max(1, Math.min(730, Number(custom) || 0)) : days;
-  const due = addDaysIST(interval);
+  const stepDays = (st: { days: number; custom: string }) => (st.custom ? Math.max(1, Math.min(730, Number(st.custom) || 0)) : st.days);
+  const activeSteps = steps.filter((st, i) => i === 0 || (st.on && steps.slice(0, i).every((x, j) => j === 0 || x.on)));
+  const dueDates = activeSteps.reduce<Date[]>((acc, st) => {
+    const prev = acc.length ? acc[acc.length - 1] : addDaysIST(0);
+    const d = new Date(prev); d.setDate(d.getDate() + stepDays(st)); return [...acc, d];
+  }, []);
+  const interval = stepDays(steps[0]);
+  const due = dueDates[0];
+  const setStep = (i: number, patch: Partial<{ on: boolean; days: number; custom: string }>) =>
+    setSteps((cur) => cur.map((x, j) => (j === i ? { ...x, ...patch } : j > i && patch.on === false ? { ...x, on: false } : x)));
   const channels = [ch.wa && "WHATSAPP", ch.em && "EMAIL"].filter(Boolean) as ("WHATSAPP" | "EMAIL")[];
   const inDrop = React.useMemo(() => new Set(dropped.map((d) => d.id)), [dropped]);
+  const byId = React.useMemo(() => new Map(all.map((d) => [d.id, d])), [all]);
 
   const schedule = useMutation({
-    mutationFn: () => api.post<{ created: number; skipped_existing: number; due_date: string }>("/scheduler/reminders", {
+    mutationFn: () => api.post<{ created: number; skipped_existing: number; due_date: string; due_dates: string[] }>("/scheduler/reminders", {
       doctor_ids: dropped.map((d) => d.id), interval_days: interval, channels, include_read_listen: readListen,
+      steps: activeSteps.length > 1 ? activeSteps.map((st) => ({ interval_days: stepDays(st) })) : null,
       re_remind_days: reRemind ? Number(reRemind) : null, group_id: groupId,
     }),
     onSuccess: (r) => {
-      toast.success(`${r.created} reminder(s) scheduled for ${shortDate(r.due_date)}${r.skipped_existing ? ` · ${r.skipped_existing} already scheduled that day` : ""}`);
+      toast.success(`${r.created} reminder(s) scheduled for ${r.due_dates.map((x) => shortDate(x)).join(", ")}${r.skipped_existing ? ` · ${r.skipped_existing} already scheduled that day` : ""}`);
       setConfirm(false); setDropped([]); setGroupId(null);
       qc.invalidateQueries({ queryKey: ["sched-reminders"] });
     },
@@ -156,18 +186,40 @@ function ScheduleTab({ doctors, loading, dropped, setDropped, add, reminders, gr
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 space-y-4">
-        <Section title="Reminder interval">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {INTERVALS.map((d) => <Chip key={d} on={!custom && days === d} onClick={() => { setDays(d); setCustom(""); }}>{d}d</Chip>)}
-            <span className="ml-2 text-[11.5px] text-ink-soft">Custom</span>
-            <input value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="N"
-              className="h-8 w-14 rounded-lg border border-line bg-cream px-2 text-center text-[12.5px] text-ink outline-none focus:border-[#0099e6]" />
-            <span className="text-[11.5px] text-ink-soft">days</span>
+        <Section title="Reminder interval · email sequence">
+          <div className="space-y-2.5">
+            {steps.map((st, i) => {
+              const active = i === 0 || (st.on && steps.slice(1, i).every((x) => x.on));
+              const di = activeSteps.indexOf(st);
+              const canOn = i === 0 || steps.slice(1, i).every((x) => x.on);
+              return (
+                <div key={i} className={cn("flex flex-wrap items-center gap-1.5 rounded-lg border px-3 py-2",
+                  active ? "border-[#253a60] bg-[rgba(0,118,198,0.06)]" : "border-dashed border-line opacity-70")}>
+                  <button type="button" disabled={i === 0 || !canOn} onClick={() => setStep(i, { on: !st.on })}
+                    className={cn("mr-1 flex h-7 w-[92px] items-center justify-center gap-1.5 rounded-md text-[12px] font-bold",
+                      active ? "bg-[#0076c6] text-white" : "border border-line text-ink-soft hover:text-ink")}>
+                    <Mail className="h-3.5 w-3.5" /> Email {i + 1}
+                  </button>
+                  {active ? (<>
+                    {INTERVALS.map((d) => <Chip key={d} on={!st.custom && st.days === d} onClick={() => setStep(i, { days: d, custom: "" })}>{d}d</Chip>)}
+                    <input value={st.custom} onChange={(e) => setStep(i, { custom: e.target.value.replace(/\D/g, "").slice(0, 3) })} placeholder="N"
+                      className="h-7 w-12 rounded-lg border border-line bg-cream px-2 text-center text-[12px] text-ink outline-none focus:border-[#0099e6]" />
+                    <span className="text-[11px] text-ink-soft">days {i === 0 ? "from today" : `after Email ${i}`}</span>
+                    <span className="ml-auto font-display text-[16px] text-[#3db5f2]">{di >= 0 ? shortDate(dueDates[di]) : ""}</span>
+                  </>) : (
+                    <span className="text-[11.5px] text-ink-soft">{canOn ? `Click to add a follow-up email after Email ${i}` : `Add Email ${i} first`}</span>
+                  )}
+                </div>
+              );
+            })}
           </div>
           <p className="mt-3 text-[12px] text-ink-soft">
-            Scheduled date: <span className="font-display text-[17px] text-[#3db5f2]">{shortDate(due)}</span> <span className="ml-1">(+{interval}d from today)</span>
+            {activeSteps.length} email{activeSteps.length > 1 ? "s" : ""} per doctor · first on <span className="font-display text-[16px] text-[#3db5f2]">{shortDate(due)}</span>
+            {activeSteps.length > 1 && <> · last on <span className="font-display text-[16px] text-[#3db5f2]">{shortDate(dueDates[dueDates.length - 1])}</span></>}
           </p>
         </Section>
+
+        <SentBefore byId={byId} add={add} />
 
         <Section title="Bulk select doctors">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -309,12 +361,12 @@ function ScheduleTab({ doctors, loading, dropped, setDropped, add, reminders, gr
       </div>
 
       <Dialog open={confirm} onOpenChange={setConfirm} title="Confirm schedule" wide
-        description={`${dropped.length} doctor(s) · ${shortDate(due)} · via ${channels.map((x) => (x === "WHATSAPP" ? "WhatsApp" : "Email")).join(" + ")}${reRemind ? ` · re-remind in ${reRemind}d` : ""}`}
+        description={`${dropped.length} doctor(s) · ${dueDates.map((d, i) => (dueDates.length > 1 ? `Email ${i + 1}: ` : "") + shortDate(d)).join(" · ")} · via ${channels.map((x) => (x === "WHATSAPP" ? "WhatsApp" : "Email")).join(" + ")}${reRemind ? ` · re-remind in ${reRemind}d` : ""}`}
         footer={<>
           <Button variant="outline" onClick={() => setConfirm(false)}>Cancel</Button>
           <Button onClick={() => schedule.mutate()} disabled={schedule.isPending}><CalendarCheck className="h-4 w-4" /> {schedule.isPending ? "Scheduling…" : "Confirm schedule"}</Button>
         </>}>
-        <p className="mb-3 text-[12px] text-ink-soft">This only creates dated reminders. No message is sent; when they are due, send them from Drug Workspace after preview and approval.</p>
+        <p className="mb-3 text-[12px] text-ink-soft">This only creates dated reminders. No message is sent; when they are due, send them from Drug Updates after preview and approval.</p>
         <div className="max-h-[320px] space-y-1.5 overflow-y-auto">
           {dropped.map((d) => (
             <div key={d.id} className="flex items-center gap-2.5 rounded-lg border border-line bg-cream px-3 py-1.5">
@@ -370,7 +422,7 @@ function ScheduledList({ data }: { data?: RemindersResponse }) {
                   <div className="truncate text-[12.5px] font-semibold text-ink">{r.doctor?.name ?? "Doctor not visible"}</div>
                   <div className="truncate text-[10.5px] text-ink-soft">
                     {r.doctor ? docMeta(r.doctor) : ""} · {r.channels.map((c) => (c === "WHATSAPP" ? "WhatsApp" : "Email")).join(" + ")}
-                    {r.include_read_listen ? " · Read & Listen" : ""}{r.re_remind_days ? ` · re-remind ${r.re_remind_days}d` : ""}
+                    {r.step_label ? ` · ${r.step_label}` : ""}{r.include_read_listen ? " · Read & Listen" : ""}{r.re_remind_days ? ` · re-remind ${r.re_remind_days}d` : ""}
                   </div>
                 </div>
                 <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ color: tone[st], background: `${tone[st]}22` }}>{label[st]}</span>
@@ -512,5 +564,41 @@ function GroupsTab({ groups, loading, doctors, byId, onLoad }: {
       </Card>
       <GroupDialog open={create} onOpenChange={setCreate} doctors={doctors} />
     </div>
+  );
+}
+
+/* ---------- already sent (real communication log) ---------- */
+interface SentItem { label: string; channel: string; department: string; last_sent: string | null; sent_doctor_ids: string[]; no_reply_doctor_ids: string[]; replied: number; failed: number; sent_messages: number }
+interface SentHistory { items: SentItem[]; totals: Record<"EMAIL" | "WHATSAPP", { messages: number; doctors: number }> }
+
+function SentBefore({ byId, add }: { byId: Map<string, SchedDoctor>; add: (d: SchedDoctor[]) => void }) {
+  const { data, isLoading } = useQuery({ queryKey: ["sched-sent"], queryFn: () => api.get<SentHistory>("/scheduler/sent-history"), staleTime: 120_000 });
+  const pick = (ids: string[]) => add(ids.map((id) => byId.get(id)).filter(Boolean) as SchedDoctor[]);
+  return (
+    <Section title="Already sent · pick doctors for the next email" right={<span className="text-[10.5px] text-ink-soft">From your real send log</span>}>
+      {isLoading ? <Skeleton className="h-16" /> : !data?.items.length ? <p className="text-[12px] text-ink-soft">No sent emails or WhatsApp messages recorded yet.</p> : (
+        <div className="grid gap-2 md:grid-cols-2">
+          {data.items.map((it) => (
+            <div key={it.label + it.channel + it.department} className="rounded-lg border border-line bg-cream px-3 py-2.5">
+              <div className="flex items-center gap-2">
+                {it.channel === "WHATSAPP" ? <MessageCircle className="h-3.5 w-3.5 text-[#3ddcb1]" /> : <Mail className="h-3.5 w-3.5 text-[#3db5f2]" />}
+                <span className="truncate text-[12.5px] font-semibold text-ink">{it.label}</span>
+                <span className="ml-auto shrink-0 text-[10px] text-ink-soft">{it.department === "NPP" ? "NPP" : "Rare"}</span>
+              </div>
+              <div className="mt-1 flex items-baseline gap-3 text-[11px] text-ink-soft">
+                <span><b className="font-display text-[18px] font-normal text-ink">{it.sent_doctor_ids.length}</b> doctors</span>
+                <span><b className="text-[#3ddcb1]">{it.replied}</b> replied</span>
+                <span><b className="text-ink-muted">{it.no_reply_doctor_ids.length}</b> no reply</span>
+                {it.last_sent && <span className="ml-auto">last {shortDate(it.last_sent.slice(0, 10))}</span>}
+              </div>
+              <div className="mt-2 flex gap-1.5">
+                <Chip className="h-6 px-2.5 text-[10.5px]" onClick={() => pick(it.no_reply_doctor_ids)}>+ No reply ({it.no_reply_doctor_ids.length})</Chip>
+                <Chip className="h-6 px-2.5 text-[10.5px]" onClick={() => pick(it.sent_doctor_ids)}>+ All sent</Chip>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Section>
   );
 }

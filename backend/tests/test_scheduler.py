@@ -25,3 +25,11 @@ def test_url_terms_fda_and_ema():
 def test_url_terms_rejects_non_http():
     with pytest.raises(HTTPException):
         url_terms("javascript:alert(1)")
+
+
+def test_zone_from_city_for_npp_rows():
+    assert zone_for(None, "South Delhi") == "North"
+    assert zone_for(None, "Bengaluru") == "South"
+    assert zone_for(None, "Mumbai") == "West"
+    assert zone_for("Kerala", "Mumbai") == "South"
+    assert zone_for(None, "Atlantis") is None

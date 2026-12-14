@@ -23,6 +23,8 @@ export interface ScheduledReminder {
   doctor_id: string;
   due_date: string;
   interval_days: number;
+  step: number;
+  step_label: string | null;
   channels: ("WHATSAPP" | "EMAIL")[];
   include_read_listen: boolean;
   re_remind_days: number | null;

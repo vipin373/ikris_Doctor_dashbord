@@ -167,6 +167,15 @@ export default function DashboardPage() {
         </Card>
       ) : (
         <>
+          {data.outreach && (
+            <div className="stagger mb-2 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <StatCard label="Total emails sent" value={number(data.outreach.totals.email_sent_messages)} icon={Mail} tone="brand"
+                hint={`${number(data.outreach.totals.email_sent_doctors)} doctors reached · ${number(data.outreach.reply_totals.email_replied_doctors)} replied`} />
+              <StatCard label="Total WhatsApp sent" value={number(data.outreach.totals.whatsapp_sent_messages)} icon={MessageCircle} tone="green"
+                hint={`${number(data.outreach.totals.whatsapp_sent_doctors)} doctors reached · ${number(data.outreach.reply_totals.whatsapp_replied_doctors)} replied`} />
+            </div>
+          )}
+
           <div>
             <h2 className="mb-2.5 text-base font-bold text-ink">Doctors</h2>
             <div className={cn("stagger grid grid-cols-2 gap-4",
