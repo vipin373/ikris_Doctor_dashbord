@@ -144,7 +144,7 @@ async def send_summary(campaign_id: str, user: CurrentUser = Depends(get_current
     wa = sum(1 for r in rows if r["channel"] == "WHATSAPP")
     s = get_settings()
     return {"whatsapp": wa, "email": len(rows) - wa, "total": len(rows),
-            "whatsapp_configured": bool(s.cunnekt_api_key), "email_configured": not s.missing_email_config,
+            "whatsapp_configured": s.whatsapp_configured, "email_configured": not s.missing_email_config,
             "email_missing": s.missing_email_config}
 
 
@@ -268,6 +268,15 @@ async def email_test(request: Request, user: CurrentUser = Depends(require_admin
     return {"ok": res.ok, "to": user.email, "from": s.email_from, "error": res.error}
 
 
+@router.post("/api/whatsapp/test")
+async def whatsapp_test(user: CurrentUser = Depends(require_admin)):
+    """Admin only, read-only: checks the chatbot WhatsApp connection by listing approved templates. Sends nothing."""
+    try:
+        return await whatsapp_service.ikris_templates()
+    except whatsapp_service.ProviderNotConfigured as exc:
+        raise HTTPException(400, str(exc))
+
+
 class AIGenerateIn(BaseModel):
     doctor_id: str
     drug_id: str
@@ -334,6 +343,66 @@ async def analytics(days: int = Query(30, ge=1, le=365), regulator: Literal["FDA
 
 
 # ------------------------------------------------------------------ webhooks
+def verify_chatbot_signature(secret: str, timestamp: str, raw: bytes, signature: str, now: float | None = None) -> bool:
+    """Ikris chatbot callbacks: X-Ikris-Signature = "v1=" + hex(HMAC-SHA256(secret, f"{timestamp}.{body}"))."""
+    import hashlib
+    import hmac as _hmac
+    if not (secret and timestamp.isdigit() and signature.startswith("v1=")):
+        return False
+    if abs((now if now is not None else time.time()) - int(timestamp)) > 600:
+        return False
+    expected = _hmac.new(secret.encode(), timestamp.encode() + b"." + raw, hashlib.sha256).hexdigest()
+    return _hmac.compare_digest(expected, signature[3:])
+
+
+def chatbot_events(payload: dict) -> tuple[list[dict], list[dict]]:
+    """Maps chatbot events to the same shapes as the Cunnekt webhook (status events, inbound replies)."""
+    kind = payload.get("type")
+    d = payload.get("data") or {}
+    if kind == "message.status" and d.get("wa_message_id"):
+        return ([{"provider_message_id": str(d["wa_message_id"]), "status": str(d.get("status") or "").upper(),
+                  "occurred_at": d.get("at"), "error": d.get("error"), "payload": d}], [])
+    if kind == "message.received" and d.get("phone"):
+        return ([], [{"id": str(d.get("wa_message_id") or d.get("message_id") or ""), "from": "".join(ch for ch in str(d["phone"]) if ch.isdigit()),
+                      "type": str(d.get("attachment_type") or "text"), "text": str(d.get("text") or "")[:2000],
+                      "occurred_at": d.get("received_at")}])
+    return ([], [])
+
+
+@router.post("/api/webhooks/ikris-chatbot")
+async def ikris_chatbot_webhook(request: Request, token: str = Query(..., min_length=16, max_length=200)):
+    """Signed callbacks from the Ikris chatbot (API Integration Center > Callback URL):
+    doctor replies (message.received) and delivery status (message.status) for messages sent through its number."""
+    raw = await request.body()
+    secret = get_settings().chatbot_webhook_secret
+    if not secret:
+        raise HTTPException(503, "CHATBOT_WEBHOOK_SECRET is not configured.")
+    if not verify_chatbot_signature(secret, request.headers.get("x-ikris-timestamp", ""), raw, request.headers.get("x-ikris-signature", "")):
+        raise HTTPException(401, "Invalid signature")
+    try:
+        import json as _json
+        payload = _json.loads(raw)
+    except ValueError:
+        raise HTTPException(400, "Invalid JSON")
+    if payload.get("type") == "test.ping":
+        return {"ok": True, "test": True}
+    events, inbound = chatbot_events(payload)
+    inbound = [m for m in inbound if m["id"] and m["from"]]
+    db = PostgREST()
+    n = replies = outreach = 0
+    try:
+        if events:
+            n = await db.rpc("fda_record_status", {"p_token": token, "p_events": events})
+            outreach = await db.rpc("outreach_record_status", {"p_token": token, "p_events": events})
+        if inbound:
+            replies = await db.rpc("record_whatsapp_inbound", {"p_token": token, "p_messages": inbound})
+    except SupabaseError as exc:
+        if "Invalid webhook token" in exc.message:
+            raise HTTPException(401, "Invalid token")
+        raise
+    return {"ok": True, "updated": n, "outreach_updated": outreach, "replies_recorded": replies}
+
+
 @router.post("/api/webhooks/cunnekt")
 async def cunnekt_webhook(request: Request, token: str = Query(..., min_length=16, max_length=200)):
     """Delivery receipts from Cunnekt. Configure in Cunnekt > API Settings with the URL shown in the FDA settings."""

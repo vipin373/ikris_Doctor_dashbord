@@ -86,7 +86,70 @@ async def _post(path: str, payload: dict[str, Any]) -> ProviderResult:
     return _parse(resp)
 
 
+async def _ikris(url: str, payload: dict[str, Any]) -> ProviderResult:
+    """Ikris chatbot n8n webhooks (WhatsApp Cloud API behind them; the Meta token stays in n8n)."""
+    s = get_settings()
+    if not url:
+        raise ProviderNotConfigured("The Ikris chatbot WhatsApp webhook is not configured (IKRIS_WA_API_URL / IKRIS_WA_SEND_URL).")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+            resp = await client.post(url, json=payload, headers={"x-ikris-secret": s.ikris_wa_secret, "Content-Type": "application/json"})
+    except httpx.HTTPError as exc:
+        return ProviderResult(False, None, f"Could not reach the chatbot WhatsApp webhook: {exc}", {})
+    return parse_ikris(resp.status_code, resp.text)
+
+
+async def ikris_templates() -> dict[str, Any]:
+    """Read-only connection check: lists the approved Meta templates through the chatbot's n8n webhook."""
+    s = get_settings()
+    if not s.use_ikris_chatbot:
+        raise ProviderNotConfigured("WhatsApp is not set to the Ikris chatbot on this server.")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+            resp = await client.post(s.ikris_wa_api_url, json={"action": "list_templates"},
+                                     headers={"x-ikris-secret": s.ikris_wa_secret, "Content-Type": "application/json"})
+    except httpx.HTTPError as exc:
+        return {"ok": False, "error": f"Could not reach the chatbot WhatsApp webhook: {exc}"}
+    try:
+        body = resp.json()
+    except ValueError:
+        return {"ok": False, "error": f"HTTP {resp.status_code}: {resp.text[:200]}"}
+    data = (body or {}).get("data") or {}
+    rows = data.get("data") if isinstance(data, dict) else None
+    if resp.status_code >= 400 or not isinstance(rows, list):
+        err = (data.get("error") or {}).get("message") if isinstance(data, dict) and isinstance(data.get("error"), dict) else None
+        return {"ok": False, "error": err or body.get("error") or f"HTTP {resp.status_code}"}
+    approved = [{"name": t.get("name"), "language": t.get("language"), "category": t.get("category")}
+                for t in rows if t.get("status") == "APPROVED"]
+    return {"ok": True, "approved": approved}
+
+
+def parse_ikris(status: int, text: str) -> ProviderResult:
+    """n8n answers {ok, wa_message_id} (text) or {ok, data: <Meta JSON>} (templates)."""
+    import json as _json
+    try:
+        body = _json.loads(text)
+    except ValueError:
+        body = {"raw": text[:1000]}
+    if not isinstance(body, dict):
+        body = {"raw": body}
+    data = body.get("data") if isinstance(body.get("data"), dict) else body
+    msg_id = body.get("wa_message_id")
+    msgs = data.get("messages")
+    if not msg_id and isinstance(msgs, list) and msgs and isinstance(msgs[0], dict):
+        msg_id = msgs[0].get("id")
+    err = data.get("error") or body.get("error")
+    if isinstance(err, dict):
+        err = err.get("error_user_msg") or (err.get("error_data") or {}).get("details") or err.get("message") or str(err)
+    if status >= 400 or err or body.get("ok") is False or not msg_id:
+        return ProviderResult(False, msg_id, str(err or f"HTTP {status}" + ("" if msg_id else " (no message id returned)"))[:500], body)
+    return ProviderResult(True, str(msg_id), None, body)
+
+
 async def send_text(to: str, body: str) -> ProviderResult:
+    s = get_settings()
+    if s.use_ikris_chatbot:
+        return await _ikris(s.ikris_wa_send_url, {"to": to, "text": body[:4096], "media_url": "", "media_type": "", "file_name": ""})
     return await _post("replymessage", {
         "messaging_product": "whatsapp", "recipient_type": "individual", "to": to,
         "type": "text", "text": {"preview_url": False, "body": body[:4096]},
@@ -99,6 +162,10 @@ async def send_template(to: str, template_name: str, language: str, params: list
         # WhatsApp rejects template parameters containing new lines, tabs or 4+ spaces in a row.
         clean = [re.sub(r"\s+", " ", str(p)).strip()[:1000] for p in params]
         template["components"] = [{"type": "body", "parameters": [{"type": "text", "text": p} for p in clean]}]
+    s = get_settings()
+    if s.use_ikris_chatbot:
+        return await _ikris(s.ikris_wa_api_url, {"action": "send_template", "to": to, "name": template_name,
+                                                 "language": language or "en", "components": template.get("components", [])})
     return await _post("sendtemplate", {
         "messaging_product": "whatsapp", "recipient_type": "individual", "to": to,
         "type": "template", "template": template,

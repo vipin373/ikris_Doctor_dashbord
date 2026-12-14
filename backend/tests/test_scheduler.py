@@ -60,3 +60,25 @@ def test_auto_template_flag_is_not_stored():
     c = CampaignIn(name="x", mode="BULK", channel="EMAIL", message_method="MANUAL", drug_mode="MANUAL",
                    drug_id="d", doctor_ids=["a"], auto_template=True)
     assert "auto_template" not in c.model_dump(exclude={"auto_template"})
+
+
+def test_chatbot_signature_and_events():
+    import hashlib, hmac
+    from app.api.campaigns import chatbot_events, verify_chatbot_signature
+    body = b'{"type":"message.received"}'
+    sig = "v1=" + hmac.new(b"whsec_x", b"1000." + body, hashlib.sha256).hexdigest()
+    assert verify_chatbot_signature("whsec_x", "1000", body, sig, now=1100)
+    assert not verify_chatbot_signature("whsec_x", "1000", body, sig, now=5000)        # too old
+    assert not verify_chatbot_signature("whsec_y", "1000", body, sig, now=1100)        # wrong secret
+    ev, inb = chatbot_events({"type": "message.received", "data": {"phone": "+91 98765 43210", "text": "Interested", "wa_message_id": "wamid.1", "received_at": "2026-12-14T10:00:00Z"}})
+    assert ev == [] and inb[0]["from"] == "919876543210" and inb[0]["text"] == "Interested"
+    ev, inb = chatbot_events({"type": "message.status", "data": {"wa_message_id": "wamid.2", "status": "read"}})
+    assert ev[0]["status"] == "READ" and inb == []
+
+
+def test_parse_ikris_send_results():
+    from app.services.whatsapp_service import parse_ikris
+    assert parse_ikris(200, '{"ok":true,"wa_message_id":"wamid.A"}').provider_message_id == "wamid.A"
+    assert parse_ikris(200, '{"ok":true,"data":{"messages":[{"id":"wamid.B"}]}}').ok
+    r = parse_ikris(200, '{"ok":true,"data":{"error":{"message":"Template not found"}}}')
+    assert not r.ok and "Template" in r.error

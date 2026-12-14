@@ -222,7 +222,7 @@ function SendSummary({ id }: { id: string }) {
         <li>Email: <b>{data.email}</b></li>
         <li>Total: <b>{data.total}</b></li>
       </ul>
-      {data.whatsapp > 0 && !data.whatsapp_configured && <p className="text-xs text-red-700">WhatsApp is not configured on the server (CUNNEKT_API_KEY); those messages will fail.</p>}
+      {data.whatsapp > 0 && !data.whatsapp_configured && <p className="text-xs text-red-700">WhatsApp is not configured on the server (Cunnekt or the Ikris chatbot); those messages will fail.</p>}
       {data.email > 0 && !data.email_configured && <p className="text-xs text-red-700">Email is not configured on the server (missing {data.email_missing.join(", ")}); those messages will fail.</p>}
       <p className="text-xs text-ink-soft">Doctors still inside their contact-frequency window are skipped automatically.</p>
     </div>

@@ -533,7 +533,7 @@ def _config_problem(channel: str) -> str | None:
     s = get_settings()
     if channel == "EMAIL" and s.missing_email_config:
         return "Email is not configured on the server: " + ", ".join(s.missing_email_config)
-    if channel == "WHATSAPP" and not s.cunnekt_api_key:
+    if channel == "WHATSAPP" and not s.whatsapp_configured:
         return "WhatsApp is not configured on the server: CUNNEKT_API_KEY"
     return None
 
