@@ -22,7 +22,8 @@ Channel = Literal["WHATSAPP", "EMAIL", "BOTH"]
 TType = Literal["FDA_DRUG_UPDATE", "EMA_DRUG_UPDATE", "PMDA_DRUG_UPDATE", "NEW_DRUG", "PRODUCT_INFORMATION", "AVAILABILITY", "PATIENT_ACCESS",
                 "DOCTOR_FOLLOW_UP", "GENERAL", "CUSTOM"]
 COLUMNS = ("id,regulator,name,department,channel,template_type,language,subject,body,status,version,whatsapp_template_name,"
-           "whatsapp_template_id,whatsapp_approval_status,whatsapp_variables,created_by,updated_by,created_at,updated_at")
+           "whatsapp_template_id,whatsapp_approval_status,whatsapp_variables,whatsapp_header_format,whatsapp_header_media_url,"
+           "created_by,updated_by,created_at,updated_at")
 
 
 class TemplateIn(BaseModel):
@@ -38,6 +39,8 @@ class TemplateIn(BaseModel):
     whatsapp_template_id: str | None = Field(None, max_length=200)
     whatsapp_approval_status: Literal["NOT_SUBMITTED", "PENDING", "APPROVED", "REJECTED"] = "NOT_SUBMITTED"
     whatsapp_variables: list[str] = Field(default_factory=list, max_length=20)
+    whatsapp_header_format: Literal["IMAGE", "VIDEO", "DOCUMENT", "TEXT"] | None = None
+    whatsapp_header_media_url: str | None = Field(None, max_length=1000, pattern=r"^https://")
     regulator: Literal["FDA", "EMA", "PMDA"] = "FDA"
 
     @field_validator("whatsapp_variables")
@@ -57,6 +60,75 @@ def _check(t: TemplateIn) -> None:
         raise HTTPException(400, "Email templates need a subject.")
     if t.whatsapp_approval_status == "APPROVED" and not t.whatsapp_template_name:
         raise HTTPException(400, "Enter the WhatsApp template name before marking it approved.")
+
+
+# ------------------------------------------------------------------ Ikris chatbot (Meta) templates
+@router.get("/chatbot")
+async def chatbot_templates(user: CurrentUser = Depends(get_current_user)):
+    """Approved WhatsApp templates on the Ikris chatbot number (read live through its n8n webhook)."""
+    from ..services import whatsapp_service
+    try:
+        return await whatsapp_service.ikris_templates(full=True)
+    except whatsapp_service.ProviderNotConfigured as exc:
+        raise HTTPException(400, str(exc))
+
+
+class ChatbotImportIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200, pattern=r"^[a-z0-9_]+$")
+    language: str = Field("en", min_length=2, max_length=10)
+    regulator: Literal["FDA", "EMA", "PMDA"] = "FDA"
+    variables: list[str] = Field(default_factory=list, max_length=20)
+    header_media_url: str | None = Field(None, max_length=1000, pattern=r"^https://")
+
+    @field_validator("variables")
+    @classmethod
+    def known(cls, v: list[str]) -> list[str]:
+        bad = [x for x in v if x not in VARIABLE_NAMES]
+        if bad:
+            raise ValueError(f"Unknown variables: {', '.join(bad)}")
+        return v
+
+
+def chatbot_body(body_text: str, variables: list[str]) -> str:
+    """Meta body "{{1}} … {{2}}" -> dashboard body "{{doctor_name}} … {{drug_name}}" (positional mapping)."""
+    import re as _re
+    return _re.sub(r"\{\{\s*(\d+)\s*\}\}", lambda m: "{{" + variables[int(m.group(1)) - 1] + "}}"
+                   if 0 < int(m.group(1)) <= len(variables) else m.group(0), body_text)
+
+
+@router.post("/import-chatbot")
+async def import_chatbot_template(body: ChatbotImportIn, request: Request, user: CurrentUser = Depends(get_current_user)):
+    from ..services import whatsapp_service
+    try:
+        listing = await whatsapp_service.ikris_templates(full=True)
+    except whatsapp_service.ProviderNotConfigured as exc:
+        raise HTTPException(400, str(exc))
+    if not listing.get("ok"):
+        raise HTTPException(502, listing.get("error") or "Could not read the chatbot templates.")
+    t = next((x for x in listing["approved"] if x["name"] == body.name and x["language"] == body.language), None)
+    if not t:
+        raise HTTPException(404, "That template is not approved on the chatbot number.")
+    if len(body.variables) != t["body_vars"]:
+        raise HTTPException(400, f"This template has {t['body_vars']} variable(s); choose a value for each.")
+    if t["header_format"] in ("IMAGE", "VIDEO", "DOCUMENT") and not body.header_media_url:
+        raise HTTPException(400, f"This template has a {t['header_format'].lower()} header; paste its file link (https://…).")
+    row = {
+        "name": f"{body.name} (chatbot)", "department": "GENERAL", "channel": "WHATSAPP", "template_type": "CUSTOM",
+        "language": body.language, "subject": None, "body": chatbot_body(t["body_text"] or body.name, body.variables),
+        "status": "ACTIVE", "whatsapp_template_name": body.name, "whatsapp_template_id": t.get("id"),
+        "whatsapp_approval_status": "APPROVED", "whatsapp_variables": body.variables, "regulator": body.regulator,
+        "whatsapp_header_format": t["header_format"], "whatsapp_header_media_url": body.header_media_url,
+        "updated_by": user.id,
+    }
+    db = user.db()
+    existing, _ = await db.select("message_templates", [("select", "id"), ("whatsapp_template_name", f"eq.{body.name}"),
+                                                        ("regulator", f"eq.{body.regulator}"), ("deleted_at", "is.null"), ("limit", "1")])
+    if existing:
+        saved = (await db.update("message_templates", [("id", f"eq.{existing[0]['id']}")], row, returning=COLUMNS))[0]
+    else:
+        saved = (await db.insert("message_templates", {**row, "created_by": user.id}, returning=COLUMNS))[0]
+    await audit("Chatbot template imported", user, "message_templates", saved["id"], {"name": body.name, "regulator": body.regulator}, request)
+    return saved
 
 
 @router.get("")

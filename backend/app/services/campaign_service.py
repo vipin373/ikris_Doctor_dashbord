@@ -406,7 +406,8 @@ async def send_one(db, user: CurrentUser, message_id: str) -> dict[str, Any]:
         if m["channel"] == "WHATSAPP":
             if use_template:
                 res = await whatsapp_service.send_template(to, template["whatsapp_template_name"], template.get("language") or "en",
-                                                           list(m.get("whatsapp_params") or []))
+                                                           list(m.get("whatsapp_params") or []),
+                                                           template.get("whatsapp_header_format"), template.get("whatsapp_header_media_url"))
             else:
                 res = await whatsapp_service.send_text(to, text)
         else:

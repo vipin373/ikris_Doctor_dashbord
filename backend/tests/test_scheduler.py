@@ -82,3 +82,9 @@ def test_parse_ikris_send_results():
     assert parse_ikris(200, '{"ok":true,"data":{"messages":[{"id":"wamid.B"}]}}').ok
     r = parse_ikris(200, '{"ok":true,"data":{"error":{"message":"Template not found"}}}')
     assert not r.ok and "Template" in r.error
+
+
+def test_chatbot_body_mapping():
+    from app.api.fda_templates import chatbot_body
+    assert chatbot_body("Dear {{1}}, update on {{2}}.", ["doctor_name", "drug_name"]) == "Dear {{doctor_name}}, update on {{drug_name}}."
+    assert chatbot_body("No vars", []) == "No vars"

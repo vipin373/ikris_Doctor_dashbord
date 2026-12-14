@@ -184,6 +184,8 @@ export interface MessageTemplate {
   whatsapp_template_id: string | null;
   whatsapp_approval_status: "NOT_SUBMITTED" | "PENDING" | "APPROVED" | "REJECTED";
   whatsapp_variables: string[];
+  whatsapp_header_format?: "IMAGE" | "VIDEO" | "DOCUMENT" | "TEXT" | null;
+  whatsapp_header_media_url?: string | null;
   updated_at: string;
 }
 

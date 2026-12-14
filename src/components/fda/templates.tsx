@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Eye, History, Pencil, Plus, Power, Search, Trash2 } from "lucide-react";
+import { Copy, Download, Eye, History, Pencil, Plus, Power, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth-provider";
 import { Badge } from "@/components/ui/badge";
@@ -44,6 +44,8 @@ export function FdaTemplates({ config }: { config?: FdaConfig }) {
   const [editing, setEditing] = React.useState<Partial<MessageTemplate> | null>(null);
   const [previewing, setPreviewing] = React.useState<MessageTemplate | null>(null);
   const [history, setHistory] = React.useState<MessageTemplate | null>(null);
+  const [importing, setImporting] = React.useState(false);
+  const waName = useWaProvider();
   const { data, isLoading } = useQuery({ queryKey: ["fda-templates", R.code, "all"], queryFn: () => api.get<MessageTemplate[]>("/fda/templates", { regulator: R.code }) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["fda-templates"] });
   const act = useMutation({
@@ -63,6 +65,9 @@ export function FdaTemplates({ config }: { config?: FdaConfig }) {
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+        {waName !== "Cunnekt" && (
+          <Button size="sm" variant="secondary" onClick={() => setImporting(true)}><Download className="h-3.5 w-3.5" /> Import from {waName}</Button>
+        )}
         <Button size="sm" onClick={() => setEditing({ channel: "WHATSAPP", department: "GENERAL", template_type: R.templateType, language: "en", status: "DRAFT", body: EXAMPLE, whatsapp_variables: [], whatsapp_approval_status: "NOT_SUBMITTED" })}>
           <Plus className="h-3.5 w-3.5" /> Create New Template
         </Button>
@@ -108,6 +113,7 @@ export function FdaTemplates({ config }: { config?: FdaConfig }) {
           </table>
         </div>
       )}
+      {importing && <ChatbotImport config={config} onClose={() => { setImporting(false); refresh(); }} />}
       {editing && <TemplateEditor initial={editing} config={config} onClose={(saved) => { setEditing(null); if (saved) refresh(); }} />}
       {previewing && <TemplatePreview t={previewing} onClose={() => setPreviewing(null)} />}
       {history && <VersionHistory t={history} onClose={() => setHistory(null)} />}
@@ -178,6 +184,12 @@ function TemplateEditor({ initial, config, onClose }: { initial: Partial<Message
                 <Label>Variables for {"{{1}}, {{2}}, …"} in order (comma separated)</Label>
                 <Input value={(t.whatsapp_variables ?? []).join(", ")} onChange={(e) => set({ whatsapp_variables: e.target.value.split(",").map((x) => x.trim().replace(/[{}]/g, "")).filter(Boolean) })} placeholder="doctor_name, drug_name, active_ingredient" />
               </div>
+              {t.whatsapp_header_format && t.whatsapp_header_format !== "TEXT" && (
+                <div className="col-span-2">
+                  <Label>Header {t.whatsapp_header_format.toLowerCase()} link (https://…)</Label>
+                  <Input value={t.whatsapp_header_media_url ?? ""} onChange={(e) => set({ whatsapp_header_media_url: e.target.value.trim() || null })} placeholder="https://…/header.jpg" />
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -236,6 +248,79 @@ function VersionHistory({ t, onClose }: { t: MessageTemplate; onClose: () => voi
               {open === v.id && <div className="mt-2 space-y-1 text-xs">{v.subject && <p><b>Subject:</b> {v.subject}</p>}<pre className="whitespace-pre-wrap rounded bg-slate-50 p-2 font-sans">{v.body}</pre></div>}
             </div>
           ))}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+
+interface ChatbotTpl { name: string; language: string; category: string; header_format: string | null; header_text: string | null; body_text: string | null; body_vars: number; sendable: boolean; note: string | null }
+
+/** Lists the approved Meta templates on the Ikris chatbot number and imports one as a dashboard template. */
+function ChatbotImport({ config, onClose }: { config?: FdaConfig; onClose: () => void }) {
+  const R = useRegulator();
+  const waName = useWaProvider();
+  const { data, isLoading, error } = useQuery({ queryKey: ["chatbot-templates"], queryFn: () => api.get<{ ok: boolean; approved?: ChatbotTpl[]; error?: string }>("/fda/templates/chatbot") });
+  const [sel, setSel] = React.useState<ChatbotTpl | null>(null);
+  const [vars, setVars] = React.useState<string[]>([]);
+  const [media, setMedia] = React.useState("");
+  const save = useMutation({
+    mutationFn: () => api.post("/fda/templates/import-chatbot", { name: sel!.name, language: sel!.language, regulator: R.code, variables: vars, header_media_url: media.trim() || null }),
+    onSuccess: () => { toast.success(`Imported “${sel!.name}”. It is now in the ${R.short} template list.`); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Import failed"),
+  });
+  const list = data?.approved ?? [];
+  const needsMedia = !!sel?.header_format && sel.header_format !== "TEXT";
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} wide title={`Import a template from ${waName}`}
+      description={`Approved WhatsApp templates on your chatbot number. Importing adds it to the ${R.short} templates so it can be chosen in Single Message / Bulk.`}
+      footer={sel ? <>
+        <Button variant="outline" onClick={() => setSel(null)}>Back</Button>
+        <Button disabled={save.isPending || vars.length !== sel.body_vars || vars.some((v) => !v) || (needsMedia && !/^https:\/\//.test(media.trim()))} onClick={() => save.mutate()}>Import</Button>
+      </> : undefined}>
+      {isLoading ? <Skeleton className="h-40" /> : error || data?.ok === false ? (
+        <p className="text-[12.5px] text-[#f07f7f]">{error instanceof Error ? error.message : data?.error ?? "Could not read the chatbot templates."}</p>
+      ) : !sel ? (
+        <div className="max-h-[420px] space-y-1.5 overflow-y-auto">
+          {list.map((t) => (
+            <button key={t.name + t.language} type="button" disabled={!t.sendable}
+              onClick={() => { setSel(t); setVars(Array(t.body_vars).fill("")); setMedia(""); }}
+              className="w-full rounded-lg border border-line bg-cream px-3 py-2.5 text-left hover:border-[#0099e6] disabled:cursor-not-allowed disabled:opacity-50">
+              <div className="flex items-center gap-2">
+                <span className="text-[13px] font-semibold text-ink">{t.name}</span>
+                <Badge tone={t.category === "MARKETING" ? "violet" : "neutral"}>{t.category}</Badge>
+                {t.header_format && <Badge tone="sky">{t.header_format.toLowerCase()} header</Badge>}
+                <span className="ml-auto text-[11px] text-ink-soft">{t.body_vars} variable{t.body_vars === 1 ? "" : "s"} · {t.language}</span>
+              </div>
+              <p className="mt-1 line-clamp-2 text-[11.5px] text-ink-soft">{t.body_text}</p>
+              {t.note && <p className="mt-1 text-[11px] text-[#f8c063]">{t.note}</p>}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="whitespace-pre-wrap rounded-lg border border-line bg-cream px-3 py-2.5 text-[12px] text-ink">{sel.header_text ? <b>{sel.header_text}{"\n"}</b> : null}{sel.body_text}</div>
+          {sel.body_vars > 0 && (
+            <div className="grid gap-2 md:grid-cols-2">
+              {vars.map((v, i) => (
+                <div key={i}>
+                  <Label>{`{{${i + 1}}}`} is filled with</Label>
+                  <Select value={v} onChange={(e) => setVars((cur) => cur.map((x, j) => (j === i ? e.target.value : x)))}>
+                    <option value="">Choose…</option>
+                    {(config?.variables ?? []).map((x) => <option key={x.name} value={x.name}>{x.name} — {x.description}</option>)}
+                  </Select>
+                </div>
+              ))}
+            </div>
+          )}
+          {needsMedia && (
+            <div>
+              <Label>Header {sel.header_format!.toLowerCase()} link (https://…)</Label>
+              <Input value={media} onChange={(e) => setMedia(e.target.value)} placeholder="https://…/header.jpg" />
+              <p className="mt-1 text-[11px] text-ink-soft">The same picture the chatbot uses for this template (open the template in the chatbot and copy its image link).</p>
+            </div>
+          )}
         </div>
       )}
     </Dialog>

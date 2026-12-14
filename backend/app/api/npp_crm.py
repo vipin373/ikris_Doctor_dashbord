@@ -515,7 +515,7 @@ async def _whatsapp_template(user: CurrentUser, template_id: str | None) -> dict
         return None
     rows, _ = await user.db().select("message_templates", [("id", f"eq.{_gid(template_id)}"),
                                                            ("select", "id,name,whatsapp_template_name,whatsapp_approval_status,"
-                                                                      "whatsapp_variables,language,body")])
+                                                                      "whatsapp_variables,language,body,whatsapp_header_format,whatsapp_header_media_url")])
     if not rows:
         raise HTTPException(404, "WhatsApp template not found")
     t = rows[0]
@@ -642,7 +642,8 @@ async def send_outreach_batch(campaign_id: str, user: CurrentUser = Depends(npp_
             elif template:
                 params = [_render("{{" + v + "}}", d) for v in (template.get("whatsapp_variables") or [])]
                 res = await whatsapp_service.send_template(m["recipient"], template["whatsapp_template_name"],
-                                                           template.get("language") or "en", params)
+                                                           template.get("language") or "en", params,
+                                                           template.get("whatsapp_header_format"), template.get("whatsapp_header_media_url"))
             else:
                 res = await whatsapp_service.send_text(m["recipient"], _render(camp["body"], d))
             patch = ({"status": "SENT", "provider_message_id": res.provider_message_id, "sent_at": datetime.now(timezone.utc).isoformat(),

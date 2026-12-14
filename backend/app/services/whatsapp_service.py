@@ -99,7 +99,7 @@ async def _ikris(url: str, payload: dict[str, Any]) -> ProviderResult:
     return parse_ikris(resp.status_code, resp.text)
 
 
-async def ikris_templates() -> dict[str, Any]:
+async def ikris_templates(full: bool = False) -> dict[str, Any]:
     """Read-only connection check: lists the approved Meta templates through the chatbot's n8n webhook."""
     s = get_settings()
     if not s.use_ikris_chatbot:
@@ -119,8 +119,25 @@ async def ikris_templates() -> dict[str, Any]:
     if resp.status_code >= 400 or not isinstance(rows, list):
         err = (data.get("error") or {}).get("message") if isinstance(data, dict) and isinstance(data.get("error"), dict) else None
         return {"ok": False, "error": err or body.get("error") or f"HTTP {resp.status_code}"}
-    approved = [{"name": t.get("name"), "language": t.get("language"), "category": t.get("category")}
-                for t in rows if t.get("status") == "APPROVED"]
+    approved = []
+    for t in rows:
+        if t.get("status") != "APPROVED":
+            continue
+        item: dict[str, Any] = {"name": t.get("name"), "language": t.get("language"), "category": t.get("category")}
+        if full:
+            comps = t.get("components") or []
+            header = next((c for c in comps if c.get("type") == "HEADER"), None) or {}
+            body = next((c for c in comps if c.get("type") == "BODY"), None) or {}
+            buttons = (next((c for c in comps if c.get("type") == "BUTTONS"), None) or {}).get("buttons") or []
+            nums = [int(n) for n in re.findall(r"\{\{\s*(\d+)\s*\}\}", body.get("text") or "")]
+            dynamic = any((b.get("type") == "URL" and "{{" in (b.get("url") or "")) or b.get("type") in ("COPY_CODE", "OTP", "FLOW")
+                          for b in buttons)
+            header_vars = "{{" in (header.get("text") or "")
+            item.update({"id": t.get("id"), "header_format": header.get("format"), "header_text": header.get("text"),
+                         "body_text": body.get("text"), "body_vars": max(nums) if nums else 0,
+                         "sendable": not dynamic and not header_vars,
+                         "note": "Has a dynamic button or header variable, which the dashboard cannot fill." if (dynamic or header_vars) else None})
+        approved.append(item)
     return {"ok": True, "approved": approved}
 
 
@@ -156,12 +173,19 @@ async def send_text(to: str, body: str) -> ProviderResult:
     })
 
 
-async def send_template(to: str, template_name: str, language: str, params: list[str]) -> ProviderResult:
+async def send_template(to: str, template_name: str, language: str, params: list[str],
+                        header_format: str | None = None, header_media_url: str | None = None) -> ProviderResult:
     template: dict[str, Any] = {"name": template_name, "language": {"code": language or "en"}}
+    components: list[dict[str, Any]] = []
+    if header_format in ("IMAGE", "VIDEO", "DOCUMENT") and header_media_url:
+        key = header_format.lower()
+        components.append({"type": "header", "parameters": [{"type": key, key: {"link": header_media_url}}]})
     if params:
         # WhatsApp rejects template parameters containing new lines, tabs or 4+ spaces in a row.
         clean = [re.sub(r"\s+", " ", str(p)).strip()[:1000] for p in params]
-        template["components"] = [{"type": "body", "parameters": [{"type": "text", "text": p} for p in clean]}]
+        components.append({"type": "body", "parameters": [{"type": "text", "text": p} for p in clean]})
+    if components:
+        template["components"] = components
     s = get_settings()
     if s.use_ikris_chatbot:
         return await _ikris(s.ikris_wa_api_url, {"action": "send_template", "to": to, "name": template_name,
