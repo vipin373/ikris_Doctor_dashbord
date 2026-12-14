@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { useCountUp, useTilt } from "@/lib/motion";
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-xl bg-gradient-to-r from-cream/70 via-slate-100 to-cream/70", className)} />;
+  return <div className={cn("animate-pulse rounded-xl bg-gradient-to-r from-[#13213a] via-[#1a2b47] to-[#13213a]", className)} />;
 }
 
 export function EmptyState({
@@ -23,8 +23,8 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-      <div className="mb-3 rounded-2xl bg-gradient-to-b from-cream to-slate-100 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
-        <Icon className="h-5 w-5 text-walnut-500" />
+      <div className="mb-3 rounded-2xl bg-[#162848] p-3 ring-1 ring-[#1e3055]">
+        <Icon className="h-5 w-5 text-ink-soft" />
       </div>
       <p className="text-sm font-medium text-ink">{title}</p>
       {description && <p className="mt-1 max-w-sm text-xs text-ink-soft">{description}</p>}
@@ -36,7 +36,7 @@ export function EmptyState({
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const message = error instanceof Error ? error.message : "Something went wrong.";
   return (
-    <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
+    <div className="rounded-xl border border-[rgba(232,69,69,0.3)] bg-[rgba(232,69,69,0.1)] px-4 py-3 text-sm text-[#f07f7f]">
       <span className="font-medium">Could not load data.</span> {message}
       {onRetry && (
         <button className="ml-2 font-medium underline" onClick={onRetry}>
@@ -62,12 +62,21 @@ export function PageHeader({
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         {breadcrumb && <div className="mb-1 text-xs text-ink-soft">{breadcrumb}</div>}
-        <h1 className="text-[22px] font-bold tracking-[-0.02em] text-ink">{title}</h1>
-        {description && <p className="mt-1 text-sm text-ink-soft">{description}</p>}
+        <h1 className="font-display text-[28px] leading-[1.1] text-ink"><SerifTitle title={title} /></h1>
+        {description && <p className="mt-1 text-[11.5px] text-ink-soft">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
+}
+
+/** Reference style: last word of a plain-text title in italic blue ("Drug <em>Intelligence</em>"). */
+function SerifTitle({ title }: { title: React.ReactNode }) {
+  if (typeof title !== "string") return <>{title}</>;
+  const words = title.trim().split(/\s+/);
+  if (words.length < 2) return <>{title}</>;
+  const last = words.pop();
+  return <>{words.join(" ")} <em className="italic text-[#0099e6]">{last}</em></>;
 }
 
 export function StatCard({
@@ -85,29 +94,29 @@ export function StatCard({
 }) {
   const ref = useTilt<HTMLDivElement>(4);
   const toneClass = {
-    brand: "from-sage-100 to-sage-50 text-sage-700 ring-sage-200",
-    green: "from-sage-100 to-sage-50 text-sage-700 ring-sage-200",
-    amber: "from-glow-100 to-glow-50 text-glow-700 ring-glow-200",
-    red: "from-red-100 to-red-50 text-red-700 ring-red-200",
-    violet: "from-walnut-100 to-walnut-50 text-walnut-700 ring-walnut-200",
-    sky: "from-sage-100 to-cream text-sage-800 ring-sage-200",
+    brand: "bg-[rgba(0,153,230,0.14)] text-[#0099e6] ring-[rgba(0,153,230,0.28)]",
+    green: "bg-[rgba(0,200,150,0.14)] text-[#00c896] ring-[rgba(0,200,150,0.28)]",
+    amber: "bg-[rgba(245,166,35,0.14)] text-[#f5a623] ring-[rgba(245,166,35,0.28)]",
+    red: "bg-[rgba(232,69,69,0.14)] text-[#e84545] ring-[rgba(232,69,69,0.28)]",
+    violet: "bg-[rgba(124,92,191,0.16)] text-[#a68ddc] ring-[rgba(124,92,191,0.3)]",
+    sky: "bg-[rgba(201,168,76,0.14)] text-[#e2c97e] ring-[rgba(201,168,76,0.28)]",
   }[tone];
+  const numberClass = { brand: "text-[#0099e6]", green: "text-[#00c896]", amber: "text-[#f5a623]", red: "text-[#e84545]", violet: "text-[#a68ddc]", sky: "text-[#e2c97e]" }[tone];
   return (
-    <div ref={ref} className="surface-3d group relative h-full overflow-hidden rounded-card border border-line/80 bg-white p-4 shadow-card">
+    <div ref={ref} className="surface-3d group relative h-full overflow-hidden rounded-card border border-line bg-white p-4 shadow-card">
       <span className="sheen" aria-hidden />
-      <span aria-hidden className="pointer-events-none absolute -right-8 -top-10 h-24 w-24 rounded-full bg-sage-100/60 blur-2xl transition-opacity duration-350 group-hover:opacity-100 md:opacity-60" />
       <div className="relative flex items-start justify-between gap-2">
-        <p className="text-xs font-medium text-ink-soft">{label}</p>
+        <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-soft">{label}</p>
         {Icon && (
-          <span className={cn("rounded-xl bg-gradient-to-b p-2 ring-1 ring-inset transition-transform duration-350 ease-spring group-hover:-translate-y-0.5 group-hover:rotate-[-4deg]", toneClass)}>
+          <span className={cn("rounded-lg p-1.5 ring-1 ring-inset", toneClass)}>
             <Icon className="h-4 w-4" />
           </span>
         )}
       </div>
-      <p className="relative mt-2 text-[28px] font-bold leading-none tracking-[-0.03em] text-ink tabular-nums [transform:translateZ(18px)]">
+      <p className={cn("font-display relative mt-2 text-[34px] leading-none tabular-nums", numberClass)}>
         <CountUp value={value} />
       </p>
-      {hint && <p className="relative mt-2 text-xs leading-snug text-ink-soft">{hint}</p>}
+      {hint && <p className="relative mt-2 text-[11px] leading-snug text-ink-soft">{hint}</p>}
     </div>
   );
 }
@@ -140,16 +149,16 @@ export function Dialog({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 animate-fade-in bg-walnut-950/40 backdrop-blur-[2px]" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 animate-fade-in bg-black/65 backdrop-blur-[5px]" />
         <DialogPrimitive.Content
           className={cn(
-            "fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line bg-white shadow-pop focus:outline-none data-[state=open]:animate-[dialog-in_220ms_cubic-bezier(0.34,1.56,0.64,1)]",
+            "fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[14px] border border-[#253a60] bg-[#0f1e38] shadow-pop focus:outline-none data-[state=open]:animate-[dialog-in_220ms_cubic-bezier(0.34,1.56,0.64,1)]",
             wide ? "max-w-2xl" : "max-w-md",
           )}
         >
           <div className="flex items-start justify-between border-b border-line px-5 py-4">
             <div>
-              <DialogPrimitive.Title className="text-sm font-semibold text-ink">{title}</DialogPrimitive.Title>
+              <DialogPrimitive.Title className="font-display text-[20px] leading-tight text-ink">{title}</DialogPrimitive.Title>
               {description && (
                 <DialogPrimitive.Description className="mt-1 text-xs text-ink-soft">{description}</DialogPrimitive.Description>
               )}
@@ -170,7 +179,7 @@ export function Tooltip({ label, children }: { label: string; children: React.Re
   return (
     <span className="group relative inline-flex">
       {children}
-      <span className="pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-walnut-900 px-2 py-1 text-[11px] text-walnut-50 opacity-0 shadow-pop transition-[opacity,transform] duration-150 group-hover:-translate-y-0.5 group-hover:opacity-100">
+      <span className="pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0f1e38] px-2 py-1 text-[11px] text-ink ring-1 ring-[#253a60] opacity-0 shadow-pop transition-[opacity,transform] duration-150 group-hover:-translate-y-0.5 group-hover:opacity-100">
         {label}
       </span>
     </span>
@@ -198,7 +207,7 @@ export function Pagination({
       </span>
       <div className="flex items-center gap-1">
         <button
-          className="rounded-lg border border-line bg-white px-2.5 py-1 transition-colors hover:border-sage-300 hover:bg-sage-50 disabled:opacity-40"
+          className="rounded-md border border-line bg-transparent px-2.5 py-1 text-ink-muted transition-colors hover:border-[#253a60] hover:text-ink disabled:opacity-40"
           disabled={page <= 1}
           onClick={() => onPage(page - 1)}
         >
@@ -208,7 +217,7 @@ export function Pagination({
           Page {page} of {pages}
         </span>
         <button
-          className="rounded-lg border border-line bg-white px-2.5 py-1 transition-colors hover:border-sage-300 hover:bg-sage-50 disabled:opacity-40"
+          className="rounded-md border border-line bg-transparent px-2.5 py-1 text-ink-muted transition-colors hover:border-[#253a60] hover:text-ink disabled:opacity-40"
           disabled={page >= pages}
           onClick={() => onPage(page + 1)}
         >
@@ -223,7 +232,7 @@ export function Th({ className, ...props }: React.ThHTMLAttributes<HTMLTableCell
   return (
     <th
       className={cn(
-        "sticky top-0 z-10 whitespace-nowrap border-b border-line bg-slate-50 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-soft",
+        "sticky top-0 z-10 whitespace-nowrap border-b border-line bg-[#111c30] px-3 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-[#4a607e]",
         className,
       )}
       {...props}
@@ -232,7 +241,7 @@ export function Th({ className, ...props }: React.ThHTMLAttributes<HTMLTableCell
 }
 
 export function Td({ className, ...props }: React.TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("border-b border-line px-3 py-2.5 align-top text-sm text-ink", className)} {...props} />;
+  return <td className={cn("border-b border-line px-3 py-2.5 align-top text-[12.5px] text-ink", className)} {...props} />;
 }
 
 export function Switch({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
@@ -245,10 +254,10 @@ export function Switch({ checked, onChange, disabled }: { checked: boolean; onCh
       onClick={() => onChange(!checked)}
       className={cn(
         "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50",
-        checked ? "bg-sage-500 shadow-[inset_0_1px_2px_rgba(0,0,0,0.15)]" : "bg-slate-300",
+        checked ? "bg-[#0099e6]" : "bg-[#253a60]",
       )}
     >
-      <span className={cn("inline-block h-4 w-4 rounded-full bg-white shadow transition-transform duration-250 ease-spring", checked ? "translate-x-4" : "translate-x-0.5")} />
+      <span className={cn("inline-block h-4 w-4 rounded-full bg-[#f0f4ff] shadow transition-transform duration-250 ease-spring", checked ? "translate-x-4" : "translate-x-0.5")} />
     </button>
   );
 }

@@ -308,7 +308,7 @@ function EditTab({ tab, onClose }: { tab: SheetTab; onClose: () => void }) {
         </div>
         <div className="col-span-2">
           <Label>Advanced mapping (JSON)</Label>
-          <Textarea rows={10} className="font-mono text-xs" value={form.mapping} onChange={(e) => { setJsonError(null); setForm({ ...form, mapping: e.target.value }); }} />
+          <Textarea voice={false} rows={10} className="font-mono text-xs" value={form.mapping} onChange={(e) => { setJsonError(null); setForm({ ...form, mapping: e.target.value }); }} />
           {jsonError && <p className="mt-1 text-xs text-red-700">{jsonError}</p>}
           <p className="mt-1 text-[11px] text-ink-soft">
             Columns: {tab.headers.join(", ") || "read on next sync"}. Unknown columns are kept automatically. See GOOGLE_SHEETS.md for the format.

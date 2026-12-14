@@ -11,6 +11,7 @@ import { ErrorState, PageHeader, Skeleton } from "@/components/ui/misc";
 import { CountryMatrix, RuleNotice, SourceLink, StatusBadge, VerifyDialog, useMeta, type MatrixCell } from "@/components/drug-intel/shared";
 import { DoctorMappingPanel } from "@/components/drug-intel/doctor-mapping";
 import { EditDrugDialog, type DrugRecord } from "@/components/drug-intel/drug-form";
+import { ListenBar } from "@/components/voice";
 import { api } from "@/lib/api";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
 
@@ -72,14 +73,14 @@ export default function DrugDetailPage() {
           </div>
         ))}
         {drug.is_oncology && <span className="self-center rounded-md bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">Oncology</span>}
-        {drug.is_rare && <span className="self-center rounded-md bg-walnut-50 px-2 py-1 text-xs font-semibold text-walnut-700">Rare disease</span>}
-        <span className="self-center rounded-md bg-cream px-2 py-1 text-xs font-semibold text-walnut-800">{drug.orphan_label}</span>
+        {drug.is_rare && <span className="self-center rounded-md bg-violet-50 px-2 py-1 text-xs font-semibold text-ink">Rare disease</span>}
+        <span className="self-center rounded-md bg-cream px-2 py-1 text-xs font-semibold text-ink">{drug.orphan_label}</span>
       </div>
 
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
         {TABS.map((t) => (
           <button key={t} onClick={() => setTab(t)}
-            className={cn("whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold transition-colors", tab === t ? "border-glow-500 text-walnut-800" : "border-transparent text-ink-soft hover:text-ink")}>
+            className={cn("whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold transition-colors", tab === t ? "border-glow-500 text-ink" : "border-transparent text-ink-soft hover:text-ink")}>
             {t}{t === "Doctors" && q.data.mapped_doctors > 0 && ` (${q.data.mapped_doctors})`}
           </button>
         ))}
@@ -119,7 +120,11 @@ export default function DrugDetailPage() {
           </Card>
           <Card className="lg:col-span-3">
             <CardHeader title="Indication" description="As stated in the first source record; see the Indications tab for each country" />
-            <CardBody><p className="whitespace-pre-line text-sm leading-relaxed text-ink-muted">{drug.indication || "No indication text in the imported source. Check the product label."}</p></CardBody>
+            <CardBody>
+              <p className="whitespace-pre-line text-sm leading-relaxed text-ink-muted">{drug.indication || "No indication text in the imported source. Check the product label."}</p>
+              <ListenBar className="mt-3" title="drug summary"
+                text={`${drug.generic_name}${drug.brand_names.length ? `, brand ${drug.brand_names.slice(0, 3).join(", ")}` : ""}. ${matrix.filter((m) => m.status === "Approved").map((m) => `Approved in ${m.name}`).join(". ")}. Indication: ${drug.indication ?? "not available"}`} />
+            </CardBody>
           </Card>
           <div className="lg:col-span-3"><RuleNotice /></div>
         </div>

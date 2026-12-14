@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Dialog, EmptyState, ErrorState, Pagination, Skeleton, StatCard, Td, Th } from "@/components/ui/misc";
+import { ListenBar } from "@/components/voice";
 import { api } from "@/lib/api";
 import { AREA_LABEL, AREA_TONE, fdaDate, INDIA_LABEL, INDIA_TONE, type Classification, type FdaDrug, type FdaOverview, type SyncRun } from "@/lib/fda";
 import { formatDateTime, number } from "@/lib/utils";
@@ -419,6 +420,8 @@ export function DrugDetail({ id, onClose }: { id: string; onClose: () => void })
             <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Indication ({R.code === "FDA" ? "FDA label" : R.code === "EMA" ? "EMA therapeutic indication" : "PMDA approval note"})</p>
             {R.code !== "FDA" && <p className="mb-1 text-[11px] text-ink-soft">{R.sourceNote}</p>}
             <p className="max-h-48 overflow-y-auto whitespace-pre-line rounded-md bg-slate-50 p-3 text-[13px] leading-relaxed text-ink">{d.indication || "Not available"}</p>
+            <ListenBar className="mt-2" title="drug summary"
+              text={`${d.drug_name}${d.active_ingredient ? `, ${d.active_ingredient}` : ""}. ${R.approvalLabel}: ${d.fda_status ?? "status not stated"}${d.approval_date ? `, ${fdaDate(d.approval_date)}` : ""}. ${d.manufacturer ? `By ${d.manufacturer}. ` : ""}Indication: ${d.indication ?? "not available"}`} />
           </div>
           {d.india_evidence && <p className="rounded-md bg-slate-50 px-3 py-2 text-xs text-ink-muted"><b>India check:</b> {d.india_evidence}</p>}
           {data?.kegg?.conflict && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{data.kegg.conflict}</p>}

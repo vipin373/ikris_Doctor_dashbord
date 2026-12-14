@@ -18,10 +18,10 @@ export const CATEGORY_KEYS: CategoryKey[] = ["A", "B", "C", "UNASSIGNED"];
 
 /** Subtle, distinct identity per category; Unassigned is neutral. */
 export const CATEGORY_META: Record<CategoryKey, { label: string; short: string; badge: string; dot: string; ring: string; head: string; bar: string }> = {
-  A: { label: "Category A", short: "A", badge: "bg-sage-50 text-sage-800 ring-sage-300", dot: "bg-sage-500", ring: "ring-sage-300", head: "from-sage-100 to-sage-50 text-sage-800", bar: "#6F9155" },
-  B: { label: "Category B", short: "B", badge: "bg-glow-50 text-glow-800 ring-glow-300", dot: "bg-glow-500", ring: "ring-glow-300", head: "from-glow-100 to-glow-50 text-glow-800", bar: "#D5851F" },
-  C: { label: "Category C", short: "C", badge: "bg-walnut-50 text-walnut-700 ring-walnut-300", dot: "bg-walnut-500", ring: "ring-walnut-300", head: "from-walnut-100 to-walnut-50 text-walnut-800", bar: "#7C5A40" },
-  UNASSIGNED: { label: "Unassigned", short: "—", badge: "bg-slate-50 text-slate-600 ring-slate-200", dot: "bg-slate-300", ring: "ring-slate-200", head: "from-slate-100 to-slate-50 text-slate-700", bar: "#ACA08C" },
+  A: { label: "Category A", short: "A", badge: "bg-sage-50 text-sage-800 ring-sage-300", dot: "bg-sage-500", ring: "ring-sage-300", head: "from-sage-100 to-sage-50 text-sage-800", bar: "#00c896" },
+  B: { label: "Category B", short: "B", badge: "bg-glow-50 text-glow-800 ring-glow-300", dot: "bg-glow-500", ring: "ring-glow-300", head: "from-glow-100 to-glow-50 text-glow-800", bar: "#c9a84c" },
+  C: { label: "Category C", short: "C", badge: "bg-violet-50 text-ink ring-violet-300", dot: "bg-walnut-500", ring: "ring-violet-300", head: "from-slate-100 to-slate-50 text-ink", bar: "#7c5cbf" },
+  UNASSIGNED: { label: "Unassigned", short: "—", badge: "bg-slate-50 text-slate-600 ring-slate-200", dot: "bg-slate-300", ring: "ring-slate-200", head: "from-slate-100 to-slate-50 text-slate-700", bar: "#4a607e" },
 };
 
 export function catKey(c?: string | null): CategoryKey {

@@ -66,7 +66,7 @@ function RoundCard({ r, href }: { r: OutreachRound; href: string }) {
     <Link ref={ref} href={href} className="surface-3d group relative block overflow-hidden rounded-card border border-line/80 bg-white p-4 shadow-card focus-visible:ring-2 focus-visible:ring-glow-400">
       <span className="sheen" aria-hidden />
       <div className="flex items-center justify-between">
-        <p className="text-sm font-bold text-walnut-800">{LABEL[r.round] ?? r.round}</p>
+        <p className="text-sm font-bold text-ink">{LABEL[r.round] ?? r.round}</p>
         <span className={cn("rounded-lg p-1.5", isEmail ? "bg-sage-50 text-sage-700" : "bg-glow-50 text-glow-700")}>
           {isEmail ? <Mail className="h-3.5 w-3.5" /> : <MessageCircle className="h-3.5 w-3.5" />}
         </span>
@@ -89,7 +89,7 @@ function TotalCard({ channel, sentDoctors, sentMessages, replied, auto }: { chan
   return (
     <div className={cn("relative overflow-hidden rounded-card border p-4 shadow-card",
       isEmail ? "border-sage-200 bg-gradient-to-br from-sage-50 to-white" : "border-glow-200 bg-gradient-to-br from-glow-50 to-white")}>
-      <p className="text-sm font-bold text-walnut-800">{isEmail ? "All emails together" : "All WhatsApp together"}</p>
+      <p className="text-sm font-bold text-ink">{isEmail ? "All emails together" : "All WhatsApp together"}</p>
       <p className="mt-2 text-[30px] font-bold leading-none tracking-[-0.03em] text-ink tabular-nums">{number(sentMessages)}</p>
       <p className="mt-1 text-xs text-ink-soft">{isEmail ? "emails sent" : "messages sent"} to {number(sentDoctors)} different doctors</p>
       <div className="mt-3 divide-y divide-dashed divide-line/80 border-t border-line/70 pt-1">
@@ -109,7 +109,7 @@ export function OutreachSummary({ data }: { data: OutreachData }) {
       <div>
         <div className="mb-2.5 flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-walnut-800">Emails: who received them and who replied</h2>
+            <h2 className="text-base font-bold text-ink">Emails: who received them and who replied</h2>
             <p className="text-xs text-ink-soft">Counted per doctor. A reply is counted under the last email that doctor received before replying.</p>
           </div>
           <Link href="/doctors?reply=email" className="text-xs font-semibold text-sage-700 hover:underline">See doctors who replied →</Link>
@@ -125,7 +125,7 @@ export function OutreachSummary({ data }: { data: OutreachData }) {
         <div>
           <div className="mb-2.5 flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-walnut-800">WhatsApp: who received it and who replied</h2>
+              <h2 className="text-base font-bold text-ink">WhatsApp: who received it and who replied</h2>
               <p className="text-xs text-ink-soft">Replies appear once Cunnekt sends incoming messages to the dashboard, or the sheet&apos;s WhatsApp Reply column is filled.</p>
             </div>
             <Link href="/doctors?reply=whatsapp" className="text-xs font-semibold text-sage-700 hover:underline">See doctors who replied →</Link>

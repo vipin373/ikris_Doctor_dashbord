@@ -19,22 +19,22 @@ import { number } from "@/lib/utils";
 import type { RemindersData } from "@/components/reminders-shared";
 
 // Brand chart palette: walnut, sage, amber and warm neutrals
-const COLORS = ["#5A3E2B", "#87A96B", "#D5851F", "#9C7656", "#A9C493", "#E09A36", "#465C36", "#BE9B7B"];
-const STATUS_COLORS: Record<string, string> = { Sent: "#6F9155", Failed: "#B5483D", "Not sent": "#D5851F", Duplicate: "#BE9B7B" };
-const AXIS = { fontSize: 11, fill: "#776C5D" };
-const AXIS_LABEL = { fontSize: 11, fill: "#473F35" };
-const GRID = "#EFE7D8";
+const COLORS = ["#0099e6", "#00c896", "#c9a84c", "#7c5cbf", "#3ddcb1", "#f5a623", "#3ddcb1", "#e2c97e"];
+const STATUS_COLORS: Record<string, string> = { Sent: "#00c896", Failed: "#e84545", "Not sent": "#c9a84c", Duplicate: "#e2c97e" };
+const AXIS = { fontSize: 11, fill: "#6b82a8" };
+const AXIS_LABEL = { fontSize: 11, fill: "#a9bad6" };
+const GRID = "#1e3055";
 const TOOLTIP = {
   cursor: { fill: "rgba(135,169,107,0.10)" },
-  contentStyle: { borderRadius: 12, border: "1px solid #E6DDCC", boxShadow: "0 16px 40px -12px rgba(41,37,31,0.28)", fontSize: 12, padding: "8px 12px" },
-  labelStyle: { color: "#29251F", fontWeight: 600 },
+  contentStyle: { borderRadius: 12, border: "1px solid #1e3055", boxShadow: "0 16px 40px -12px rgba(41,37,31,0.28)", fontSize: 12, padding: "8px 12px" },
+  labelStyle: { color: "#f0f4ff", fontWeight: 600 },
 };
 
 const GRADIENTS = (
     <defs>
-      <linearGradient id="g-sage" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor="#6F9155" /><stop offset="100%" stopColor="#A9C493" /></linearGradient>
-      <linearGradient id="g-walnut" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor="#5A3E2B" /><stop offset="100%" stopColor="#9C7656" /></linearGradient>
-      <linearGradient id="g-amber" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor="#C27318" /><stop offset="100%" stopColor="#EAAE57" /></linearGradient>
+      <linearGradient id="g-sage" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor="#00c896" /><stop offset="100%" stopColor="#3ddcb1" /></linearGradient>
+      <linearGradient id="g-walnut" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor="#0099e6" /><stop offset="100%" stopColor="#7c5cbf" /></linearGradient>
+      <linearGradient id="g-amber" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor="#c9a84c" /><stop offset="100%" stopColor="#f5a623" /></linearGradient>
     </defs>
 );
 
@@ -53,14 +53,12 @@ function WelcomeHero({ name, title, scope, data }: { name: string; title: string
       {/* depth layers */}
       <span aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 animate-float rounded-full bg-gradient-to-br from-sage-200/70 to-sage-400/20 blur-2xl" />
       <span aria-hidden className="pointer-events-none absolute -bottom-24 right-40 h-56 w-56 animate-float rounded-full bg-gradient-to-tr from-glow-200/60 to-transparent blur-2xl [animation-delay:-3s]" />
-      <span aria-hidden className="pointer-events-none absolute right-[21rem] top-8 hidden h-16 w-16 rotate-12 rounded-[22px] border border-white/70 bg-gradient-to-br from-white/90 to-sage-100/60 shadow-lift xl:block animate-float [animation-delay:-1.5s]" />
-      <span aria-hidden className="pointer-events-none absolute right-[25rem] top-20 hidden h-9 w-9 -rotate-6 rounded-xl bg-gradient-to-br from-glow-300 to-glow-600 shadow-glow xl:block animate-float [animation-delay:-4s]" />
 
       <div className="relative flex flex-col gap-6 p-6 md:flex-row md:items-end md:justify-between md:p-8">
         <div className="max-w-xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sage-700">{today} · {title}</p>
-          <h1 className="mt-2 text-[26px] font-extrabold leading-tight tracking-[-0.025em] text-walnut-800 md:text-[30px]">
-            {greeting()}, {name}
+          <h1 className="font-display mt-2 text-[32px] font-normal leading-tight text-ink md:text-[38px]">
+            {greeting()}, <em className="italic text-[#0099e6]">{name}</em>
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-ink-muted">
             {data ? (
@@ -107,7 +105,7 @@ function RemindersStrip() {
     { n: overdue, text: "follow-up emails overdue", tone: "text-red-700 bg-red-50 border-red-200", show: overdue > 0 },
     { n: soon, text: "follow-ups due in the next 7 days", tone: "text-glow-800 bg-glow-50 border-glow-200", show: soon > 0 },
     { n: failed, text: "doctors with a failed email", tone: "text-red-700 bg-red-50 border-red-200", show: failed > 0 },
-    { n: data.important_dates.length, text: "birthdays / anniversaries this week", tone: "text-walnut-700 bg-walnut-50 border-walnut-200", show: data.important_dates.length > 0 },
+    { n: data.important_dates.length, text: "birthdays / anniversaries this week", tone: "text-ink bg-violet-50 border-line", show: data.important_dates.length > 0 },
     { n: mols.length, text: "new FDA molecules (not approved in India)", tone: "text-sage-800 bg-sage-50 border-sage-200", show: mols.length > 0 },
   ].filter((i) => i.show);
   if (!items.length) return null;
@@ -170,7 +168,7 @@ export default function DashboardPage() {
       ) : (
         <>
           <div>
-            <h2 className="mb-2.5 text-base font-bold text-walnut-800">Doctors</h2>
+            <h2 className="mb-2.5 text-base font-bold text-ink">Doctors</h2>
             <div className={cn("stagger grid grid-cols-2 gap-4",
               me?.departments.includes("NPP") && me?.departments.includes("RARE_DISEASES") ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
               <StatCard label="Total doctors" value={number(data.total_doctors)} icon={Users}
@@ -197,7 +195,7 @@ export default function DashboardPage() {
           {me?.departments.includes("NPP") && (
             <section className="mt-6">
               <div className="mb-2.5 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-walnut-700">NPP doctor categories</h2>
+                <h2 className="text-sm font-bold text-ink">NPP doctor categories</h2>
                 <Link href="/npp/categories" className="text-xs font-semibold text-sage-700 hover:underline">Category board →</Link>
               </div>
               <CategoryCards hrefFor={(k) => `/npp?category=${k === "UNASSIGNED" ? "none" : k}`} />

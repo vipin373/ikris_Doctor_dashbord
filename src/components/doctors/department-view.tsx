@@ -67,7 +67,7 @@ export function DepartmentView({ department, subSlug }: { department: Department
       {department === "NPP" && !subSlug && (
         <div className="mb-5 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="mr-2 text-sm font-bold text-walnut-700">Doctor categories</h2>
+            <h2 className="mr-2 text-sm font-bold text-ink">Doctor categories</h2>
             {[
               ["/npp/categories", "Category board", LayoutGrid],
               ["/npp/groups", "Groups", Users],
@@ -89,7 +89,7 @@ export function DepartmentView({ department, subSlug }: { department: Department
       )}
       {department === "RARE_DISEASES" && !subSlug && errorCounts.length > 0 && (
         <div className="mb-5">
-          <h2 className="mb-2 text-sm font-bold text-walnut-700">Error column (from the sheet)</h2>
+          <h2 className="mb-2 text-sm font-bold text-ink">Error column (from the sheet)</h2>
           <div className="flex flex-wrap gap-3">
             {errorCounts.map((e) => (
               <a key={e.value} href={`${BASE[department]}?sheet_error=${encodeURIComponent(e.value)}`}

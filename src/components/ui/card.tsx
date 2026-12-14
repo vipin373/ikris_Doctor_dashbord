@@ -20,8 +20,8 @@ export function Card({
     <div
       ref={interactive ? ref : undefined}
       className={cn(
-        "relative rounded-card border border-line/80 bg-white shadow-card",
-        interactive && "surface-3d hover:border-sage-200",
+        "relative rounded-card border border-line bg-white shadow-card",
+        interactive && "surface-3d hover:border-[#253a60]",
         className,
       )}
       {...props}
@@ -44,10 +44,10 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-start justify-between gap-4 border-b border-line/70 px-5 py-4", className)}>
+    <div className={cn("flex items-start justify-between gap-4 border-b border-line px-4 py-3.5", className)}>
       <div>
-        <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-ink">{title}</h3>
-        {description && <p className="mt-0.5 text-xs text-ink-soft">{description}</p>}
+        <h3 className="section-label !text-[10.5px] !text-[#8aa0c4]">{title}</h3>
+        {description && <p className="mt-1 text-[11px] text-ink-soft">{description}</p>}
       </div>
       {action}
     </div>
@@ -55,5 +55,5 @@ export function CardHeader({
 }
 
 export function CardBody({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("p-5", className)} {...props} />;
+  return <div className={cn("p-4", className)} {...props} />;
 }

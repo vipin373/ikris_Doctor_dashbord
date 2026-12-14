@@ -79,14 +79,14 @@ export default function DrugDashboardPage() {
               <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={years} margin={{ left: -12, right: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#ece6dc" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e3055" vertical={false} />
                     <XAxis dataKey="year" tick={{ fontSize: 11 }} />
                     <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
                     <RTooltip />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="us" name="USA (FDA)" fill="#5A3E2B" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="eu" name="EU (EMA)" fill="#87A96B" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="jp" name="Japan (PMDA)" fill="#D5851F" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="us" name="USA (FDA)" fill="#0099e6" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="eu" name="EU (EMA)" fill="#00c896" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="jp" name="Japan (PMDA)" fill="#c9a84c" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

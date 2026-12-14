@@ -2,33 +2,43 @@
 @tailwind components;
 @tailwind utilities;
 
-/* IKRIS design tokens (mirrors tailwind.config.ts) */
+/* IKRIS design tokens — Midnight Navy (mirrors tailwind.config.ts) */
 :root {
-  color-scheme: light;
-  --walnut: #5a3e2b;
-  --walnut-deep: #3f2b1e;
-  --sage: #87a96b;
-  --amber: #d5851f;
-  --ivory: #f8f6f0;
-  --cream: #efe7d8;
-  --charcoal: #29251f;
-  --radius-card: 16px;
+  color-scheme: dark;
+  --navy: #0a1628;
+  --navy2: #0f1e38;
+  --navy3: #162848;
+  --card: #16243e;
+  --border: #1e3055;
+  --border2: #253a60;
+  --blue: #0076c6;
+  --blues: #0099e6;
+  --glow: #00c2ff;
+  --gold: #c9a84c;
+  --golds: #e2c97e;
+  --white: #f0f4ff;
+  --muted: #6b82a8;
+  --muted2: #4a607e;
+  --green: #00c896;
+  --amber: #f5a623;
+  --red: #e84545;
+  --radius-card: 12px;
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --dur-fast: 160ms;
-  --dur: 250ms;
-  --dur-slow: 400ms;
+  --dur: 200ms;
+  --dur-slow: 300ms;
   --sidebar-w: 256px;
 }
 
 html,
 body {
-  background: var(--ivory);
-  color: var(--charcoal);
+  background: var(--navy);
+  color: var(--white);
   -webkit-font-smoothing: antialiased;
 }
 
-/* Very low-intensity ambient light behind the app */
+/* Very low-intensity blue light behind the app */
 .ambient {
   position: fixed;
   inset: 0;
@@ -43,25 +53,26 @@ body {
   width: 60vw;
   height: 60vw;
   border-radius: 9999px;
-  filter: blur(90px);
-  opacity: 0.16;
+  filter: blur(110px);
+  opacity: 0.08;
   animation: drift 28s ease-in-out infinite;
 }
 .ambient::before {
   top: -25vw;
   right: -15vw;
-  background: radial-gradient(circle, var(--sage), transparent 65%);
+  background: radial-gradient(circle, var(--blues), transparent 65%);
 }
 .ambient::after {
   bottom: -30vw;
   left: 10vw;
-  background: radial-gradient(circle, var(--amber), transparent 65%);
-  opacity: 0.1;
+  background: radial-gradient(circle, var(--glow), transparent 65%);
+  opacity: 0.05;
   animation-delay: -12s;
 }
 
-input[type="checkbox"] {
-  accent-color: var(--walnut);
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--blues);
   width: 14px;
   height: 14px;
 }
@@ -71,18 +82,58 @@ input[type="checkbox"] {
 }
 
 ::selection {
-  background: rgba(135, 169, 107, 0.3);
+  background: rgba(0, 153, 230, 0.35);
 }
 
-/* Visible, on-brand keyboard focus everywhere */
+/* Thin navy scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border2) transparent;
+}
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* Native controls on the dark theme */
+input, select, textarea { color-scheme: dark; }
+select option { background: var(--navy3); color: var(--white); }
+::placeholder { color: var(--muted2) !important; opacity: 1; }
+
+/* Keyboard focus */
 :focus-visible {
-  outline: 2px solid var(--amber);
+  outline: 2px solid var(--blues);
   outline-offset: 2px;
 }
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
   outline: none;
+}
+
+/* Serif display type (page titles, big numbers) */
+.font-display {
+  font-family: "Instrument Serif", ui-serif, Georgia, serif;
+  font-weight: 400;
+  letter-spacing: 0.005em;
+}
+
+/* Section label with blue tick, as in the reference */
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.1px;
+  color: var(--muted2);
+}
+.section-label::before {
+  content: "";
+  width: 3px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--blues);
 }
 
 @layer components {
@@ -95,9 +146,9 @@ textarea:focus-visible {
     will-change: transform;
   }
   .surface-3d:hover {
-    --lift: -3px;
-    box-shadow: 0 2px 4px rgba(41, 37, 31, 0.05), 0 12px 24px -8px rgba(90, 62, 43, 0.18),
-      0 28px 48px -24px rgba(90, 62, 43, 0.3);
+    --lift: -2px;
+    border-color: var(--border2);
+    box-shadow: 0 10px 34px -12px rgba(0, 0, 0, 0.6);
   }
   /* soft light reflection that follows the cursor */
   .surface-3d .sheen {
@@ -107,35 +158,22 @@ textarea:focus-visible {
     border-radius: inherit;
     opacity: 0;
     transition: opacity var(--dur-slow) ease;
-    background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(213, 133, 31, 0.12), transparent 45%);
+    background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(0, 153, 230, 0.10), transparent 45%);
   }
   .surface-3d:hover .sheen {
     opacity: 1;
   }
 
-  /* Amber primary button: gradient, glow on hover, press, light sweep */
+  /* Primary button: solid blue like the reference, lighter blue on hover */
   .btn-amber {
     position: relative;
     overflow: hidden;
-    background-image: linear-gradient(180deg, #e39a3c 0%, #d5851f 55%, #c27318 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(90, 62, 43, 0.3), 0 4px 10px -4px rgba(213, 133, 31, 0.6);
+    background-color: var(--blue);
+    box-shadow: 0 4px 14px -6px rgba(0, 118, 198, 0.7);
   }
   .btn-amber:hover:not(:disabled) {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 0 1px rgba(213, 133, 31, 0.35), 0 8px 22px -6px rgba(213, 133, 31, 0.6);
-  }
-  .btn-amber::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 40%;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
-    transform: translateX(-120%) skewX(-20deg);
-    pointer-events: none;
-  }
-  .btn-amber:hover:not(:disabled)::after {
-    animation: shine 900ms var(--ease-smooth);
+    background-color: var(--blues);
+    box-shadow: 0 0 0 1px rgba(0, 194, 255, 0.25), 0 8px 22px -6px rgba(0, 153, 230, 0.6);
   }
 
   /* Staggered entrance: give children style={{"--i": n}} */
@@ -192,4 +230,24 @@ textarea:focus-visible {
 @keyframes drawer-in {
   from { transform: translateX(-100%); }
   to { transform: translateX(0); }
+}
+
+/* Charts on the dark theme */
+.recharts-default-tooltip {
+  background: #0f1e38 !important;
+  border: 1px solid #253a60 !important;
+  border-radius: 8px;
+  color: #f0f4ff;
+}
+.recharts-tooltip-label { color: #a9bad6 !important; }
+.recharts-cartesian-axis-tick-value { fill: #6b82a8; }
+.recharts-legend-item-text { color: #a9bad6 !important; }
+
+/* Section headings in the reference's serif */
+main h2 {
+  font-family: "Instrument Serif", ui-serif, Georgia, serif;
+  font-weight: 400 !important;
+  font-size: 21px !important;
+  line-height: 1.15;
+  letter-spacing: 0.005em;
 }

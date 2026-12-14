@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import {
+  FlaskConical, Syringe,
   Activity, AlertTriangle, BarChart3, Bell, Briefcase, Cake, CalendarDays, ChevronDown, ChevronsLeft, ChevronsRight, Dna, FileSpreadsheet,
   FileText, Globe2, HeartPulse, Inbox, LayoutDashboard, LayoutGrid, LogOut, Loader2, Menu, MessageSquareHeart, Pill, RefreshCw, Search, Send, Shield, Sparkles, Stethoscope,
   UserPlus, Users, X,
@@ -15,6 +16,7 @@ import { useAuth } from "./auth-provider";
 import { api } from "@/lib/api";
 import type { DoctorRow, Facets, Paged } from "@/lib/types";
 import { cn, DEPARTMENT_LABEL, formatDateTime, number, slugify } from "@/lib/utils";
+import { MicButton } from "@/components/voice";
 import { Badge, departmentTone } from "./ui/badge";
 import { Button } from "./ui/button";
 import { daysAgo, type RemindersData } from "./reminders-shared";
@@ -57,8 +59,8 @@ function useNav(): NavItem[] {
   }
   items.push(
     { href: "/fda", label: "FDA", icon: Pill },
-    { href: "/ema", label: "EMA", icon: Pill },
-    { href: "/pmda", label: "PMDA", icon: Pill },
+    { href: "/ema", label: "EMA", icon: Syringe },
+    { href: "/pmda", label: "PMDA", icon: FlaskConical },
     {
       href: "/drug-intel", label: "International Drug Intelligence", icon: Globe2,
       children: [
@@ -116,15 +118,27 @@ function SubNav({ items, onNavigate, isActive, search }: { items: NavItem[]; onN
           onClick={onNavigate}
           className={cn(
             "relative block rounded-lg px-2.5 py-1.5 text-xs transition-colors duration-200",
-            childActive(c.href) ? "bg-white/[0.09] font-semibold text-white" : "text-walnut-200 hover:bg-white/[0.05] hover:text-white",
+            childActive(c.href) ? "bg-[rgba(0,118,198,0.18)] font-semibold text-[#0099e6]" : "text-[#6b82a8] hover:bg-[#162848] hover:text-[#f0f4ff]",
           )}
         >
-          {childActive(c.href) && <span aria-hidden className="absolute -left-[13px] top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-glow-400 shadow-[0_0_8px_rgba(213,133,31,0.8)]" />}
+          {childActive(c.href) && <span aria-hidden className="absolute -left-[13px] top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-[#0099e6]" />}
           {c.label}
         </Link>
       ))}
     </>
   );
+}
+
+const PAGE_TITLES: [string, string][] = [
+  ["/dashboard", "Dashboard"], ["/reminders", "Reminders"], ["/doctors", "Doctors"], ["/npp/categories", "NPP · Categories"],
+  ["/npp/groups", "NPP · Groups"], ["/npp/outreach", "NPP · Campaigns"], ["/npp/inbox", "NPP · Replies"], ["/npp/analytics", "NPP · Analytics"],
+  ["/npp", "NPP"], ["/rare-diseases", "Rare Diseases"], ["/new-doctors", "New Doctors"], ["/fda", "FDA"], ["/ema", "EMA"], ["/pmda", "PMDA"],
+  ["/drug-intel", "International Drug Intelligence"], ["/templates", "Email Templates"], ["/calendar", "Calendar"], ["/birthdays", "Birthdays"],
+  ["/anniversaries", "Work Anniversaries"], ["/feedback", "Patient Feedback"], ["/campaigns", "Campaigns"], ["/google-sheets", "Google Sheets"],
+  ["/users", "Users"], ["/audit-logs", "Audit Logs"], ["/settings", "Settings"],
+];
+function pageTitle(pathname: string): string {
+  return PAGE_TITLES.find(([p]) => pathname === p || pathname.startsWith(p + "/"))?.[1] ?? "";
 }
 
 function initials(name: string): string {
@@ -139,24 +153,21 @@ function Sidebar({ onNavigate, collapsed = false, onToggle }: { onNavigate?: () 
   const isActive = (href: string) =>
     pathname === href || (pathname.startsWith(href + "/") && !(href === "/npp" && CRM.some((c) => pathname.startsWith(c))));
   return (
-    <nav className="relative flex h-full flex-col overflow-hidden bg-gradient-to-b from-walnut-700 via-walnut-700 to-walnut-800 shadow-inset-walnut" aria-label="Main">
-      {/* soft ambient lighting */}
-      <span aria-hidden className="pointer-events-none absolute -left-16 -top-24 h-64 w-64 rounded-full bg-glow-500/20 blur-3xl" />
-      <span aria-hidden className="pointer-events-none absolute -bottom-24 -right-20 h-64 w-64 rounded-full bg-sage-400/15 blur-3xl" />
+    <nav className="relative flex h-full flex-col overflow-hidden border-r border-[#1e3055] bg-[#0f1e38]" aria-label="Main">
 
-      <div className={cn("relative flex h-16 shrink-0 items-center border-b border-white/[0.08]", collapsed ? "justify-center px-2" : "gap-3 px-4")}>
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-glow-300 via-glow-500 to-glow-700 text-[13px] font-extrabold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_6px_16px_-6px_rgba(213,133,31,0.8)]">
-          IK
+      <div className={cn("relative flex h-[56px] shrink-0 items-center border-b border-[#1e3055]", collapsed ? "justify-center px-2" : "gap-3 px-4")}>
+        <div className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-[#0076c6] to-[#00c2ff] shadow-[0_0_18px_rgba(0,150,230,0.35)]">
+          <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] fill-white" aria-hidden><path d="M12 2L2 7v10l10 5 10-5V7L12 2zm0 2.5l7.5 3.75L12 12 4.5 8.25 12 4.5zm-8 5.36l7 3.5V19l-7-3.5V9.86zm9 3.5l7-3.5V15.5l-7 3.5v-5.64z" /></svg>
         </div>
         {!collapsed && (
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate text-[13.5px] font-bold tracking-[-0.01em] text-white">IKRIS Doctor Connect</p>
-            <p className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-glow-200/80">Ikris Pharma Network</p>
+            <p className="font-display truncate text-[17px] leading-none text-[#f0f4ff]">Ikris <span className="text-[#0099e6]">Doctor</span> Connect</p>
+            <p className="mt-1 truncate text-[9.5px] font-semibold uppercase tracking-[0.14em] text-[#4a607e]">Ikris Pharma Network</p>
           </div>
         )}
       </div>
 
-      <div className={cn("relative flex-1 space-y-1 overflow-y-auto overflow-x-hidden py-4", collapsed ? "px-2.5" : "px-3")}>
+      <div className={cn("relative flex-1 space-y-1 overflow-y-auto overflow-x-hidden py-3", collapsed ? "px-[10px]" : "px-3")}>
         {nav.map((item) => {
           const Icon = item.icon ?? Activity;
           const active = isActive(item.href);
@@ -167,21 +178,20 @@ function Sidebar({ onNavigate, collapsed = false, onToggle }: { onNavigate?: () 
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group relative flex items-center rounded-xl text-[13px] font-medium outline-none transition-[background-color,color,box-shadow,transform] duration-250 ease-smooth",
-                  "focus-visible:ring-2 focus-visible:ring-glow-400",
-                  collapsed ? "h-10 justify-center" : "gap-3 px-3 py-2.5",
+                  "group relative flex items-center rounded-[9px] text-[12.5px] font-medium outline-none transition-colors duration-200",
+                  "focus-visible:ring-2 focus-visible:ring-[#0099e6]",
+                  collapsed ? "h-[38px] w-[38px] justify-center" : "gap-3 px-3 py-2",
                   active
-                    ? "bg-gradient-to-r from-sage-600 to-sage-600/85 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_6px_14px_-8px_rgba(0,0,0,0.5)] ring-1 ring-inset ring-sage-300/30"
-                    : "text-walnut-100/85 hover:bg-white/[0.07] hover:text-white",
+                    ? "bg-[rgba(0,118,198,0.18)] text-[#0099e6]"
+                    : "text-[#6b82a8] hover:bg-[#162848] hover:text-[#f0f4ff]",
                 )}
               >
                 {active && (
-                  <span aria-hidden className="absolute -left-3 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-glow-400 shadow-[0_0_12px_2px_rgba(213,133,31,0.65)]" />
+                  <span aria-hidden className="absolute left-0 top-1/2 h-[22px] w-[3px] -translate-y-1/2 rounded-r-[3px] bg-[#0099e6]" />
                 )}
-                <Icon className={cn("h-[18px] w-[18px] shrink-0 transition-transform duration-250 ease-spring group-hover:scale-110",
-                  active ? "text-white" : "text-walnut-200 group-hover:text-glow-200")} />
+                <Icon className={cn("h-[17px] w-[17px] shrink-0", active ? "text-[#0099e6]" : "text-[#6b82a8] group-hover:text-[#f0f4ff]")} />
                 {collapsed ? (
-                  <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg bg-walnut-950 px-2.5 py-1.5 text-xs font-medium text-walnut-50 opacity-0 shadow-pop transition-[opacity,transform] duration-150 group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:opacity-100">
+                  <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg border border-[#253a60] bg-[#0f1e38] px-2.5 py-1.5 text-xs font-medium text-[#f0f4ff] opacity-0 shadow-pop transition-[opacity,transform] duration-150 group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:opacity-100">
                     {item.label}
                   </span>
                 ) : (
@@ -189,7 +199,7 @@ function Sidebar({ onNavigate, collapsed = false, onToggle }: { onNavigate?: () 
                 )}
               </Link>
               {!collapsed && item.children && item.children.length > 0 && (active || item.children.some((c) => isActive(c.href))) && (
-                <div className="ml-[22px] mt-1 space-y-0.5 border-l border-white/10 pl-3 animate-fade-in">
+                <div className="ml-[22px] mt-1 space-y-0.5 border-l border-[#1e3055] pl-3 animate-fade-in">
                   <React.Suspense fallback={<SubNav items={item.children} onNavigate={onNavigate} isActive={isActive} search={null} />}>
                     <SubNavWithQuery items={item.children} onNavigate={onNavigate} isActive={isActive} />
                   </React.Suspense>
@@ -202,25 +212,25 @@ function Sidebar({ onNavigate, collapsed = false, onToggle }: { onNavigate?: () 
 
       {/* profile */}
       {me && (
-        <div className={cn("relative shrink-0 border-t border-white/[0.08] p-3", collapsed && "flex flex-col items-center gap-2")}>
+        <div className={cn("relative shrink-0 border-t border-[#1e3055] p-3", collapsed && "flex flex-col items-center gap-2")}>
           {onToggle && (
             <button onClick={onToggle} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className={cn("flex items-center gap-2 rounded-lg p-1.5 text-[11px] font-medium text-walnut-200 transition-colors hover:bg-white/10 hover:text-white", !collapsed && "mb-2 w-full px-2.5")}>
+              className={cn("flex items-center gap-2 rounded-lg p-1.5 text-[11px] font-medium text-[#6b82a8] transition-colors hover:bg-[#162848] hover:text-[#f0f4ff]", !collapsed && "mb-2 w-full px-2.5")}>
               {collapsed ? <ChevronsRight className="h-4 w-4" /> : <><ChevronsLeft className="h-4 w-4" /> Collapse menu</>}
             </button>
           )}
-          <div className={cn("flex items-center rounded-xl", collapsed ? "justify-center" : "gap-3 bg-black/15 px-2.5 py-2 ring-1 ring-inset ring-white/[0.06]")}>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sage-300 to-sage-600 text-[11px] font-bold text-white ring-2 ring-walnut-600" title={me.name || me.email}>
+          <div className={cn("flex items-center rounded-xl", collapsed ? "justify-center" : "gap-3 bg-[#162848] px-2.5 py-2 ring-1 ring-inset ring-[#1e3055]")}>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0076c6] to-[#00c2ff] text-[11px] font-bold text-white ring-2 ring-[#0f1e38]" title={me.name || me.email}>
               {initials(me.name || me.email)}
             </span>
             {!collapsed && (
               <>
                 <span className="min-w-0 flex-1 leading-tight">
                   <span className="block truncate text-xs font-semibold text-white">{me.name || me.email}</span>
-                  <span className="block truncate text-[10.5px] text-walnut-200">{DEPARTMENT_LABEL[me.role]}</span>
+                  <span className="block truncate text-[10.5px] text-[#6b82a8]">{DEPARTMENT_LABEL[me.role]}</span>
                 </span>
                 <button onClick={() => signOut()} aria-label="Sign out" title="Sign out"
-                  className="rounded-lg p-1.5 text-walnut-200 transition-colors hover:bg-white/10 hover:text-white">
+                  className="rounded-lg p-1.5 text-[#6b82a8] transition-colors hover:bg-[#162848] hover:text-[#f0f4ff]">
                   <LogOut className="h-4 w-4" />
                 </button>
               </>
@@ -245,24 +255,24 @@ function NotificationCenter() {
     { n: overdue, label: "Follow-up emails overdue", icon: AlertTriangle, tone: "text-red-600 bg-red-50", href: "/reminders" },
     { n: soon, label: "Follow-ups due in 7 days", icon: CalendarDays, tone: "text-glow-700 bg-glow-50", href: "/reminders" },
     { n: failed, label: "Doctors with a failed email", icon: AlertTriangle, tone: "text-red-600 bg-red-50", href: "/reminders" },
-    { n: dates, label: "Birthdays & anniversaries this week", icon: Cake, tone: "text-walnut-700 bg-walnut-50", href: "/calendar" },
+    { n: dates, label: "Birthdays & anniversaries this week", icon: Cake, tone: "text-ink bg-violet-50", href: "/calendar" },
     { n: mols, label: "New FDA molecules (90 days)", icon: Sparkles, tone: "text-sage-700 bg-sage-50", href: "/fda?tab=drugs" },
   ].filter((i) => i.n > 0);
   const alerts = overdue + failed + dates + mols + soon;
   return (
     <Dropdown.Root>
       <Dropdown.Trigger aria-label={`Notifications${alerts ? ` (${alerts})` : ""}`}
-        className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-white/90 text-ink-muted shadow-[0_1px_2px_rgba(41,37,31,0.05)] transition-[transform,box-shadow,color] duration-250 hover:-translate-y-px hover:text-ink hover:shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-glow-400">
+        className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-transparent text-ink-soft transition-[transform,box-shadow,color] duration-250 hover:-translate-y-px hover:text-ink hover:shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-glow-400">
         <Bell className="h-4 w-4" />
         {items.length > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-glow-500 px-1 text-[9.5px] font-bold text-white shadow-[0_0_0_2px_#F8F6F0,0_0_10px_rgba(213,133,31,0.6)]">
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f5a623] px-1 text-[9.5px] font-bold text-[#0a1628] shadow-[0_0_0_2px_#0f1e38]">
             {items.length}
           </span>
         )}
       </Dropdown.Trigger>
       <Dropdown.Portal>
         <Dropdown.Content align="end" sideOffset={8}
-          className="z-50 w-80 origin-top-right animate-pop-in rounded-2xl border border-line bg-white p-1.5 shadow-pop">
+          className="z-50 w-80 origin-top-right animate-pop-in rounded-xl border border-[#253a60] bg-[#0f1e38] p-1.5 shadow-pop">
           <div className="flex items-center justify-between px-3 py-2">
             <p className="text-sm font-semibold text-ink">Notifications</p>
             {data && <span className="text-[11px] text-ink-soft">From Reminders</span>}
@@ -325,6 +335,7 @@ function SheetSyncButton() {
 }
 
 function GlobalSearch() {
+  const searchRef = React.useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [q, setQ] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
@@ -357,6 +368,7 @@ function GlobalSearch() {
     <form onSubmit={submit} className="relative w-full max-w-lg">
       <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
       <input
+        ref={searchRef}
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
@@ -365,10 +377,11 @@ function GlobalSearch() {
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         placeholder="Search doctors, hospitals, cities, email, phone, specialty…"
-        className="h-10 w-full rounded-xl border border-line bg-white/80 pl-10 pr-3 text-sm shadow-[inset_0_1px_2px_rgba(41,37,31,0.04)] transition-[border-color,box-shadow,background-color] duration-250 placeholder:text-ink-soft focus:border-sage-400 focus:bg-white focus:outline-none focus:ring-[3px] focus:ring-sage-200/60"
+        className="h-9 w-full rounded-lg border border-line bg-[#162848] pl-10 pr-16 text-[12.5px] text-ink transition-[border-color,box-shadow,background-color] duration-250 placeholder:text-ink-soft focus:border-[#0099e6] focus:outline-none"
       />
+      <MicButton target={searchRef} size="xs" className="absolute right-1.5 top-1/2 -translate-y-1/2" />
       {open && debounced.length >= 2 && (
-        <div className="absolute left-0 right-0 top-12 z-50 animate-pop-in overflow-hidden rounded-2xl border border-line bg-white shadow-pop">
+        <div className="absolute left-0 right-0 top-12 z-50 animate-pop-in overflow-hidden rounded-xl border border-[#253a60] bg-[#0f1e38] shadow-pop">
           {isFetching && !data ? (
             <p className="px-4 py-3 text-xs text-ink-soft">Searching…</p>
           ) : data && data.items.length === 0 ? (
@@ -412,7 +425,7 @@ function UserMenu() {
   return (
     <Dropdown.Root>
       <Dropdown.Trigger className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-cream/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-glow-400">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-walnut-500 to-walnut-800 text-[11px] font-bold text-white ring-2 ring-white shadow-card">{initials(me.name || me.email)}</span>
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[#0076c6] to-[#00c2ff] text-[11px] font-bold text-white ring-2 ring-[#0f1e38]">{initials(me.name || me.email)}</span>
         <span className="hidden text-left leading-tight md:block">
           <span className="block text-xs font-medium text-ink">{me.name || me.email}</span>
           <span className="block text-[10px] text-ink-soft">{DEPARTMENT_LABEL[me.role]}</span>
@@ -420,7 +433,7 @@ function UserMenu() {
         <ChevronDown className="h-3.5 w-3.5 text-ink-soft" />
       </Dropdown.Trigger>
       <Dropdown.Portal>
-        <Dropdown.Content align="end" sideOffset={6} className="z-50 w-60 origin-top-right animate-pop-in rounded-2xl border border-line bg-white p-1.5 shadow-pop">
+        <Dropdown.Content align="end" sideOffset={6} className="z-50 w-60 origin-top-right animate-pop-in rounded-xl border border-[#253a60] bg-[#0f1e38] p-1.5 shadow-pop">
           <div className="px-3 py-2">
             <p className="truncate text-xs font-medium text-ink">{me.email}</p>
             <Badge tone={me.role === "ADMIN" ? "brand" : departmentTone(me.role)} className="mt-1">
@@ -445,10 +458,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = React.useState(false);
-  const [collapsed, setCollapsed] = React.useState(false);
+  const [collapsed, setCollapsed] = React.useState(true);
   React.useEffect(() => {
     try {
-      setCollapsed(window.localStorage.getItem("ikris.sidebar") === "collapsed");
+      setCollapsed(window.localStorage.getItem("ikris.sidebar") !== "open");
     } catch {
       /* storage unavailable */
     }
@@ -472,7 +485,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-ink-soft">
         <div className="flex items-center gap-3">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-sage-200 border-t-glow-500" />
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#253a60] border-t-[#0099e6]" />
           Loading IKRIS Doctor Connect…
         </div>
       </div>
@@ -497,16 +510,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="relative min-h-screen bg-canvas" style={{ ["--sidebar-w" as string]: collapsed ? "76px" : "256px" }}>
+    <div className="relative min-h-screen bg-canvas" style={{ ["--sidebar-w" as string]: collapsed ? "58px" : "256px" }}>
       <div className="ambient" aria-hidden />
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-w)] transition-[width] duration-350 ease-smooth lg:block">
         <Sidebar collapsed={collapsed} onToggle={toggle} />
       </aside>
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="absolute inset-0 animate-fade-in bg-walnut-950/45 backdrop-blur-[2px]" onClick={() => setMobileOpen(false)} />
+          <div className="absolute inset-0 animate-fade-in bg-black/65 backdrop-blur-[5px]" onClick={() => setMobileOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-[272px] max-w-[85vw] animate-[drawer-in_300ms_cubic-bezier(0.22,1,0.36,1)] shadow-pop">
-            <button className="absolute right-3 top-4 z-10 rounded-lg p-1 text-walnut-100 hover:bg-white/10 hover:text-white" onClick={() => setMobileOpen(false)} aria-label="Close menu">
+            <button className="absolute right-3 top-4 z-10 rounded-lg p-1 text-[#6b82a8] hover:bg-[#162848] hover:text-white" onClick={() => setMobileOpen(false)} aria-label="Close menu">
               <X className="h-5 w-5" />
             </button>
             <Sidebar onNavigate={() => setMobileOpen(false)} />
@@ -514,10 +527,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <div className="relative z-10 transition-[padding] duration-350 ease-smooth lg:pl-[var(--sidebar-w)]">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line/70 bg-canvas/80 px-4 backdrop-blur-md lg:px-8">
+        <header className="sticky top-0 z-20 flex h-[56px] items-center gap-3 border-b border-[#1e3055] bg-[#0f1e38] px-4 lg:px-6">
           <button className="rounded-xl p-2 text-ink-muted transition-colors hover:bg-cream hover:text-ink lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu">
             <Menu className="h-5 w-5" />
           </button>
+          <div className="hidden shrink-0 items-center gap-3 xl:flex">
+            <span className="font-display text-[17px] leading-none text-[#f0f4ff]">Ikris <span className="text-[#0099e6]">Doctor</span> Connect</span>
+            <span aria-hidden className="h-[18px] w-px bg-[#1e3055]" />
+            <span className="max-w-[220px] truncate text-[12px] font-medium text-[#6b82a8]">{pageTitle(pathname)}</span>
+          </div>
           <GlobalSearch />
           <div className="ml-auto flex items-center gap-2">
             <NotificationCenter />
@@ -525,7 +543,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <UserMenu />
           </div>
         </header>
-        <main key={pathname} className="mx-auto max-w-[1440px] animate-rise px-4 py-6 lg:px-8 lg:py-8">{children}</main>
+        <main key={pathname} className="mx-auto max-w-[1480px] animate-rise px-4 py-5 lg:px-5">{children}</main>
       </div>
     </div>
   );

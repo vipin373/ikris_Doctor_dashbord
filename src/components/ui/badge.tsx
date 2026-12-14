@@ -4,20 +4,20 @@ import { cn } from "@/lib/utils";
 type Tone = "neutral" | "brand" | "green" | "amber" | "red" | "violet" | "sky";
 
 const tones: Record<Tone, string> = {
-  neutral: "bg-slate-100 text-slate-700 ring-slate-200",
-  brand: "bg-sage-50 text-sage-800 ring-sage-200",
-  green: "bg-sage-100/70 text-sage-800 ring-sage-300/70",
-  amber: "bg-glow-50 text-glow-800 ring-glow-200",
-  red: "bg-red-50 text-red-700 ring-red-100",
-  violet: "bg-walnut-50 text-walnut-700 ring-walnut-200",
-  sky: "bg-cream text-walnut-800 ring-walnut-200/70",
+  neutral: "bg-[#162848] text-[#8aa0c4] ring-[#253a60]",
+  brand: "bg-[rgba(0,153,230,0.14)] text-[#3db5f2] ring-[rgba(0,153,230,0.3)]",
+  green: "bg-[rgba(0,200,150,0.14)] text-[#3ddcb1] ring-[rgba(0,200,150,0.3)]",
+  amber: "bg-[rgba(245,166,35,0.14)] text-[#f8c063] ring-[rgba(245,166,35,0.3)]",
+  red: "bg-[rgba(232,69,69,0.14)] text-[#f07f7f] ring-[rgba(232,69,69,0.3)]",
+  violet: "bg-[rgba(124,92,191,0.16)] text-[#b49ce6] ring-[rgba(124,92,191,0.35)]",
+  sky: "bg-[rgba(201,168,76,0.14)] text-[#e2c97e] ring-[rgba(201,168,76,0.3)]",
 };
 
 export function Badge({ tone = "neutral", className, ...props }: React.HTMLAttributes<HTMLSpanElement> & { tone?: Tone }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset",
+        "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold ring-1 ring-inset",
         tones[tone],
         className,
       )}

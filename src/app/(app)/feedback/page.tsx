@@ -71,10 +71,10 @@ export default function FeedbackPage() {
             <CardBody className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={months}>
-                  <CartesianGrid vertical={false} stroke="#EEF2F7" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#334155" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "#64748B" }} allowDecimals={false} />
-                  <Tooltip cursor={{ fill: "#F1F5F9" }} />
+                  <CartesianGrid vertical={false} stroke="#1e3055" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#a9bad6" }} />
+                  <YAxis tick={{ fontSize: 11, fill: "#6b82a8" }} allowDecimals={false} />
+                  <Tooltip cursor={{ fill: "#162848" }} />
                   <Bar dataKey="count" name="Requests" fill="#172A5C" radius={[3, 3, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -85,11 +85,11 @@ export default function FeedbackPage() {
             <CardBody className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={s.top_medicines} layout="vertical" margin={{ left: 10 }}>
-                  <CartesianGrid horizontal={false} stroke="#EEF2F7" />
-                  <XAxis type="number" tick={{ fontSize: 11, fill: "#64748B" }} allowDecimals={false} />
-                  <YAxis type="category" dataKey="medicine" width={120} tick={{ fontSize: 11, fill: "#334155" }} />
-                  <Tooltip cursor={{ fill: "#F1F5F9" }} />
-                  <Bar dataKey="count" name="Requests" fill="#4C6FB5" radius={[0, 3, 3, 0]} />
+                  <CartesianGrid horizontal={false} stroke="#1e3055" />
+                  <XAxis type="number" tick={{ fontSize: 11, fill: "#6b82a8" }} allowDecimals={false} />
+                  <YAxis type="category" dataKey="medicine" width={120} tick={{ fontSize: 11, fill: "#a9bad6" }} />
+                  <Tooltip cursor={{ fill: "#162848" }} />
+                  <Bar dataKey="count" name="Requests" fill="#0099e6" radius={[0, 3, 3, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </CardBody>

@@ -34,7 +34,7 @@ const CHECKS: [keyof Req, string, string][] = [
   ["patient_permission_check", "Patient-specific import permission", "Has the patient-specific permission been granted?"],
 ];
 const STATUS_TONE: Record<string, string> = {
-  New: "bg-cream text-walnut-800", "Regulatory check": "bg-glow-50 text-glow-800", Sourcing: "bg-sage-50 text-sage-800",
+  New: "bg-cream text-ink", "Regulatory check": "bg-glow-50 text-glow-800", Sourcing: "bg-sage-50 text-sage-800",
   "Awaiting documents": "bg-glow-50 text-glow-800", "Approved by compliance": "bg-sage-100 text-sage-800", Fulfilled: "bg-sage-200 text-sage-900",
   Closed: "bg-slate-100 text-slate-700", Cancelled: "bg-red-50 text-red-700",
 };
@@ -66,7 +66,7 @@ function RequestsInner() {
           <Button size="sm" variant="outline" onClick={() => api.download("/drug-intel/export", { tab: "requests", format: "csv" }, "NPP_Drug_Requests.csv")}><Download className="h-3.5 w-3.5" />Export</Button>
           <Button size="sm" onClick={() => setEditing("new")}><Plus className="h-3.5 w-3.5" />New request</Button>
         </>} />
-      <div className="mb-4 flex gap-2 rounded-xl border border-glow-200 bg-glow-50/60 px-3 py-2 text-xs text-walnut-800">
+      <div className="mb-4 flex gap-2 rounded-xl border border-glow-200 bg-glow-50/60 px-3 py-2 text-xs text-ink">
         <ShieldAlert className="h-4 w-4 shrink-0 text-glow-700" />
         Use a patient reference code only — never a patient&apos;s name, phone or ID number. Requests are visible only to the assigned department and Admin.
       </div>

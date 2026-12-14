@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Dialog, ErrorState, Skeleton, Td, Th } from "@/components/ui/misc";
+import { ListenBar } from "@/components/voice";
 import { api } from "@/lib/api";
 import { useRegulator } from "@/lib/regulator";
 import { CHANNEL_LABEL, MESSAGE_STATUS_TONE, type CampaignDetail, type GeneratedMessage } from "@/lib/fda";
@@ -332,7 +333,12 @@ function MessageDialog({ m, campaignId, doctorName, drugName, onClose, onApprove
               <p className="mt-1 text-[11px] text-ink-soft">Do not add {R.short} facts that are not in the {R.short} record. Editing clears the approval.</p>
             </div>
           </>
-        ) : <MessageBody m={m} />}
+        ) : (
+          <>
+            <MessageBody m={m} />
+            <ListenBar title="read this message aloud" text={`${m.subject ? m.subject + ". " : ""}${m.body ?? ""}`} />
+          </>
+        )}
       </div>
     </Dialog>
   );

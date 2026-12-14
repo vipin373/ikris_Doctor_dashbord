@@ -1,60 +1,110 @@
 import type { Config } from "tailwindcss";
+import defaultColors from "tailwindcss/colors";
 
 /**
- * IKRIS design tokens — Walnut Brown · Sage Green · Amber Glow.
- *  walnut-700 #5A3E2B  sidebar / dark panels
- *  sage-400   #87A96B  content accents, active items, charts
- *  glow-500   #D5851F  primary actions, highlights
- *  canvas     #F8F6F0  warm ivory background
- *  cream      #EFE7D8  secondary surfaces
- *  ink        #29251F  deep charcoal text
- * `brand` is the accent used across existing pages; it maps to the sage scale.
- * `slate` is re-tuned to warm neutrals so every page picks up the palette.
+ * IKRIS design tokens — Midnight Navy (matches the "KOL Engagement Platform" reference).
+ *  navy      #0A1628  page background
+ *  navy2     #0F1E38  sidebar / top bar
+ *  navy3     #162848  inputs, inner panels
+ *  card      #16243E  cards
+ *  border    #1E3055 / #253A60
+ *  blue      #0076C6 primary · #0099E6 accent · #00C2FF glow
+ *  gold      #C9A84C · #E2C97E
+ *  green     #00C896 · amber #F5A623 · red #E84545 · purple #7C5CBF
+ *  text      #F0F4FF · muted #6B82A8
+ *
+ * The app is dark: every colour scale is "inverted" so that the existing classes keep
+ * their meaning — 50–200 are dark tinted surfaces, 700–900 are light, readable text.
+ * `brand`/`sage` = blue accent, `glow` = gold, `walnut` = navy chrome, `slate` = neutrals.
  */
-const walnut = {
-  50: "#F7F2EC", 100: "#ECDFD1", 200: "#D9C2A9", 300: "#BE9B7B", 400: "#9C7656",
-  500: "#7C5A40", 600: "#6A4C35", 700: "#5A3E2B", 800: "#473122", 900: "#34241A", 950: "#241811",
+const NAVY = "#0a1628";
+
+function hex(c: string): [number, number, number] {
+  const h = c.replace("#", "");
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+function mix(a: string, b: string, t: number): string {
+  const [r1, g1, b1] = hex(a);
+  const [r2, g2, b2] = hex(b);
+  const m = (x: number, y: number) => Math.round(x + (y - x) * t).toString(16).padStart(2, "0");
+  return `#${m(r1, r2)}${m(g1, g2)}${m(b1, b2)}`;
+}
+/** Dark-theme scale from an accent colour and a light text tint. */
+function scale(accent: string, light: string, lightest: string) {
+  return {
+    50: mix(NAVY, accent, 0.12), 100: mix(NAVY, accent, 0.18), 200: mix(NAVY, accent, 0.3),
+    300: mix(NAVY, accent, 0.5), 400: accent, 500: accent, 600: mix(accent, NAVY, 0.18),
+    700: light, 800: mix(light, lightest, 0.45), 900: lightest, 950: "#ffffff",
+  };
+}
+type Pal = Record<string, string>;
+const tw = defaultColors as unknown as Record<string, Pal>;
+const fromTw = (name: string, accent?: string) => scale(accent ?? tw[name][500], tw[name][300], tw[name][100]);
+
+const blue = scale("#0099e6", "#3db5f2", "#d2eefd");
+const gold = scale("#c9a84c", "#e2c97e", "#f6edd2");
+const green = scale("#00c896", "#3ddcb1", "#c9f7ea");
+const red = scale("#e84545", "#f07f7f", "#fbd9d9");
+const amber = scale("#f5a623", "#f8c063", "#fdecc8");
+const purple = scale("#7c5cbf", "#a68ddc", "#e6defa");
+const navy = {
+  50: "#f0f4ff", 100: "#d4def0", 200: "#a9bad6", 300: "#8aa0c4", 400: "#6b82a8", 500: "#253a60",
+  600: "#1e3055", 700: "#0f1e38", 800: "#0a1628", 900: "#081222", 950: "#050c18",
 };
-const sage = {
-  50: "#F3F7EF", 100: "#E4EDDB", 200: "#C9DBB8", 300: "#A9C493", 400: "#87A96B", 500: "#6F9155",
-  600: "#587443", 700: "#465C36", 800: "#38492C", 900: "#2B3822",
+const neutral = {
+  50: "#13213a", 100: "#1a2b47", 200: "#1e3055", 300: "#253a60", 400: "#4a607e", 500: "#6b82a8",
+  600: "#8aa0c4", 700: "#b4c4de", 800: "#d4def0", 900: "#f0f4ff", 950: "#ffffff",
 };
-const glow = {
-  50: "#FDF6EA", 100: "#FAE8CA", 200: "#F3CD90", 300: "#EAAE57", 400: "#E09A36", 500: "#D5851F",
-  600: "#B56C15", 700: "#8F5413", 800: "#6F4213", 900: "#573512",
-};
-const warm = {
-  50: "#FAF8F3", 100: "#F3EEE4", 200: "#E8E0D1", 300: "#D5CAB7", 400: "#ACA08C", 500: "#7E7363",
-  600: "#5F5648", 700: "#473F35", 800: "#342E27", 900: "#29251F", 950: "#1B1814",
-};
+const CARD = "#16243e";
 
 const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        brand: sage,
-        sage,
-        walnut,
-        glow,
-        slate: warm,
-        ink: { DEFAULT: "#29251F", muted: "#5A5145", soft: "#776C5D" },
-        line: "#E6DDCC",
-        canvas: "#F8F6F0",
-        cream: "#EFE7D8",
+        brand: blue,
+        sage: blue,
+        blue,
+        sky: fromTw("sky", "#00c2ff"),
+        glow: gold,
+        walnut: navy,
+        slate: neutral,
+        gray: neutral,
+        zinc: neutral,
+        red,
+        rose: fromTw("rose"),
+        amber,
+        yellow: amber,
+        orange: fromTw("orange"),
+        emerald: green,
+        green,
+        teal: fromTw("teal"),
+        violet: purple,
+        purple,
+        indigo: fromTw("indigo"),
+        pink: fromTw("pink"),
+        ink: { DEFAULT: "#f0f4ff", muted: "#a9bad6", soft: "#6b82a8" },
+        line: "#1e3055",
+        canvas: "#0a1628",
+        cream: "#162848",
+        card: CARD,
       },
+      // Light surfaces become navy cards; `text-white` stays white.
+      backgroundColor: { white: CARD },
+      gradientColorStops: { white: CARD },
       fontFamily: {
-        sans: ["'Plus Jakarta Sans'", "Inter", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Arial", "sans-serif"],
+        sans: ["Inter", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Arial", "sans-serif"],
+        serif: ["'Instrument Serif'", "ui-serif", "Georgia", "serif"],
       },
       borderRadius: {
-        card: "16px",
+        card: "12px",
       },
       boxShadow: {
-        card: "0 1px 2px rgba(41,37,31,0.04), 0 2px 6px -1px rgba(90,62,43,0.06), 0 10px 24px -14px rgba(90,62,43,0.18)",
-        lift: "0 2px 4px rgba(41,37,31,0.05), 0 12px 24px -8px rgba(90,62,43,0.18), 0 28px 48px -24px rgba(90,62,43,0.30)",
-        glow: "0 0 0 1px rgba(213,133,31,0.35), 0 8px 22px -6px rgba(213,133,31,0.55)",
-        "inset-walnut": "inset 0 1px 0 rgba(255,255,255,0.06), inset -1px 0 0 rgba(0,0,0,0.25)",
-        pop: "0 16px 40px -12px rgba(41,37,31,0.28), 0 4px 12px -4px rgba(41,37,31,0.12)",
+        card: "0 1px 0 rgba(255,255,255,0.02) inset, 0 6px 22px -12px rgba(0,0,0,0.55)",
+        lift: "0 10px 34px -10px rgba(0,0,0,0.6), 0 0 0 1px rgba(0,153,230,0.18)",
+        glow: "0 0 0 1px rgba(0,153,230,0.35), 0 8px 22px -6px rgba(0,153,230,0.45)",
+        "inset-walnut": "inset -1px 0 0 #1e3055",
+        pop: "0 8px 40px rgba(0,0,0,0.5)",
       },
       transitionTimingFunction: {
         spring: "cubic-bezier(0.34, 1.56, 0.64, 1)",
@@ -62,8 +112,8 @@ const config: Config = {
       },
       transitionDuration: { 250: "250ms", 350: "350ms" },
       keyframes: {
-        rise: { from: { opacity: "0", translate: "0 10px", scale: "0.985" }, to: { opacity: "1", translate: "none", scale: "none" } },
-        "pop-in": { from: { opacity: "0", transform: "translateY(-4px) scale(0.97)" }, to: { opacity: "1", transform: "none" } },
+        rise: { from: { opacity: "0", translate: "0 6px" }, to: { opacity: "1", translate: "none" } },
+        "pop-in": { from: { opacity: "0", transform: "translateY(-4px) scale(0.98)" }, to: { opacity: "1", transform: "none" } },
         "fade-in": { from: { opacity: "0" }, to: { opacity: "1" } },
         shine: { from: { transform: "translateX(-120%) skewX(-20deg)" }, to: { transform: "translateX(220%) skewX(-20deg)" } },
         float: { "0%,100%": { translate: "0 0" }, "50%": { translate: "0 -8px" } },
@@ -72,14 +122,16 @@ const config: Config = {
           "50%": { transform: "translate3d(3%,-2%,0) scale(1.06)" },
         },
         grow: { from: { transform: "scaleX(0)" }, to: { transform: "scaleX(1)" } },
+        eq: { "0%,100%": { transform: "scaleY(0.35)" }, "50%": { transform: "scaleY(1)" } },
       },
       animation: {
-        rise: "rise 480ms cubic-bezier(0.22,1,0.36,1) both",
-        "pop-in": "pop-in 200ms cubic-bezier(0.34,1.56,0.64,1) both",
-        "fade-in": "fade-in 250ms ease-out both",
+        rise: "rise 260ms ease both",
+        "pop-in": "pop-in 180ms ease both",
+        "fade-in": "fade-in 200ms ease-out both",
         float: "float 7s ease-in-out infinite",
         drift: "drift 26s ease-in-out infinite",
         grow: "grow 900ms cubic-bezier(0.22,1,0.36,1) both",
+        eq: "eq 900ms ease-in-out infinite",
       },
     },
   },

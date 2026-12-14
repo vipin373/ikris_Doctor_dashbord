@@ -121,7 +121,7 @@ function DrugsInner() {
         {active.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
             {active.map((k) => (
-              <span key={k} className="inline-flex items-center gap-1 rounded-full bg-cream px-2.5 py-1 text-walnut-800">
+              <span key={k} className="inline-flex items-center gap-1 rounded-full bg-cream px-2.5 py-1 text-ink">
                 {k}: {f[k]}<button aria-label={`Remove ${k}`} onClick={() => { if (k === "q") setQ(""); setParam({ [k]: undefined }); }}><X className="h-3 w-3" /></button>
               </span>
             ))}
@@ -161,7 +161,7 @@ function DrugsInner() {
                           <p className="text-[11px] text-ink-soft">{d.id}{d.mapped_doctors > 0 && ` · ${d.mapped_doctors} doctors`}</p>
                           <div className="mt-0.5 flex gap-1">
                             {d.is_oncology && <span className="rounded bg-red-50 px-1 text-[10px] font-semibold text-red-700">Oncology</span>}
-                            {d.is_rare && <span className="rounded bg-walnut-50 px-1 text-[10px] font-semibold text-walnut-700">Rare</span>}
+                            {d.is_rare && <span className="rounded bg-violet-50 px-1 text-[10px] font-semibold text-ink">Rare</span>}
                           </div>
                         </Td>
                         <Td className="max-w-[180px] text-xs text-ink-muted">{d.brand_names.slice(0, 4).join(", ")}{d.brand_names.length > 4 && ` +${d.brand_names.length - 4}`}</Td>

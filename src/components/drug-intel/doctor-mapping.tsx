@@ -68,7 +68,7 @@ export function DoctorMappingPanel({ drugId, drugName }: { drugId: string; drugN
         </div>
       </div>
       {mode === "suggested" && (
-        <p className="mb-3 rounded-lg bg-cream/70 px-3 py-2 text-xs text-walnut-800">
+        <p className="mb-3 rounded-lg bg-cream/70 px-3 py-2 text-xs text-ink">
           {data.data?.specialties.length ? <>Relevant specialties: <b>{data.data.specialties.join(", ")}</b>. </> : null}
           {data.data?.notice ?? "Suggestions are based on specialty only and do not mean the doctor prescribes this medicine. Confirm each one."}
         </p>

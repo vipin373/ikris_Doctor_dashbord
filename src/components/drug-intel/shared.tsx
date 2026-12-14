@@ -47,8 +47,8 @@ const TONE: Record<string, string> = {
   Withdrawn: "bg-red-50 text-red-700 ring-red-100",
   Suspended: "bg-red-50 text-red-700 ring-red-100",
   Refused: "bg-red-50 text-red-700 ring-red-100",
-  Expired: "bg-walnut-50 text-walnut-700 ring-walnut-200",
-  "No Approval Record Found": "bg-cream text-walnut-800 ring-walnut-200",
+  Expired: "bg-violet-50 text-ink ring-violet-200",
+  "No Approval Record Found": "bg-cream text-ink ring-violet-200",
   "Not Verified": "bg-white text-ink-soft ring-line border border-dashed border-slate-300",
 };
 
@@ -67,7 +67,7 @@ export function StatusBadge({ status, className, small }: { status?: string | nu
 
 export function OrphanLabel({ d }: { d: { orphan_eu: boolean | null; orphan_us: boolean | null; orphan_jp: boolean | null } }) {
   const parts = [d.orphan_eu && "EU", d.orphan_us && "US", d.orphan_jp && "Japan"].filter(Boolean);
-  if (parts.length) return <span className="inline-flex rounded-md bg-walnut-50 px-1.5 py-0.5 text-[11px] font-semibold text-walnut-700 ring-1 ring-inset ring-walnut-200">Orphan ({parts.join(", ")})</span>;
+  if (parts.length) return <span className="inline-flex rounded-md bg-violet-50 px-1.5 py-0.5 text-[11px] font-semibold text-ink ring-1 ring-inset ring-violet-200">Orphan ({parts.join(", ")})</span>;
   if (d.orphan_eu === false) return <span className="text-xs text-ink-soft">Not EU orphan</span>;
   return <span className="text-xs text-ink-soft">Not verified</span>;
 }
@@ -83,7 +83,7 @@ export function SourceLink({ href, children, className }: { href?: string | null
 
 export function RuleNotice({ className }: { className?: string }) {
   return (
-    <div className={cn("flex gap-2 rounded-xl border border-glow-200 bg-glow-50/60 px-3 py-2 text-xs leading-relaxed text-walnut-800", className)}>
+    <div className={cn("flex gap-2 rounded-xl border border-glow-200 bg-glow-50/60 px-3 py-2 text-xs leading-relaxed text-ink", className)}>
       <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-glow-700" />
       <p>
         <b>How to read statuses:</b> &ldquo;Not Verified&rdquo; means nobody has checked that country yet — it does <b>not</b> mean unapproved.
@@ -254,5 +254,5 @@ export function DrugPicker({ value, onChange, placeholder }: { value: { id: stri
 }
 
 export function DrugLink({ id, name }: { id: string; name: string }) {
-  return <Link href={`/drug-intel/drugs/${id}`} className="font-semibold text-walnut-800 hover:text-sage-700 hover:underline">{name}</Link>;
+  return <Link href={`/drug-intel/drugs/${id}`} className="font-semibold text-ink hover:text-sage-700 hover:underline">{name}</Link>;
 }

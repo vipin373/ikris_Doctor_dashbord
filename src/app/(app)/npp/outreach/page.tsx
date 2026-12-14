@@ -168,7 +168,7 @@ function Composer({ initialChannel, initialGroup, selectedIds, onClose, onSent }
       <CardBody className="grid gap-6 lg:grid-cols-2">
         {/* 1. audience */}
         <section className="space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-walnut-600">1 · Audience</h3>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">1 · Audience</h3>
           <div className="grid grid-cols-2 gap-2">
             {(["EMAIL", "WHATSAPP"] as const).map((c) => (
               <button key={c} onClick={() => setChannel(c)} className={cn("flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition-all",
@@ -218,7 +218,7 @@ function Composer({ initialChannel, initialGroup, selectedIds, onClose, onSent }
 
         {/* 2. recipients */}
         <section className="space-y-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-walnut-600">2 · Recipients</h3>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">2 · Recipients</h3>
           {!audienceReady ? <p className="text-sm text-ink-soft">Choose an audience.</p> : preview.isLoading ? <Skeleton className="h-40" /> : preview.error ? (
             <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{(preview.error as Error).message}</p>
           ) : preview.data && (
@@ -255,7 +255,7 @@ function Composer({ initialChannel, initialGroup, selectedIds, onClose, onSent }
 
         {/* 3. message */}
         <section className="space-y-3 lg:col-span-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-walnut-600">3 · Message</h3>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">3 · Message</h3>
           <div className="grid gap-3 md:grid-cols-3">
             <div><Label>Campaign name</Label><Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Oncology access – Nov" maxLength={160} /></div>
             {channel === "EMAIL" ? (

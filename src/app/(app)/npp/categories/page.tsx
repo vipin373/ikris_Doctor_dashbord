@@ -243,7 +243,7 @@ function RecentChanges() {
   const SOURCE: Record<string, string> = { MANUAL: "Manual", DRAG_DROP: "Drag & drop", BULK: "Bulk", CSV_IMPORT: "File import", SHEET_IMPORT: "Google Sheet", API: "API" };
   return (
     <Card className="mt-6">
-      <CardHeader title={<span className="inline-flex items-center gap-2"><History className="h-4 w-4 text-walnut-500" />Recent category changes</span>}
+      <CardHeader title={<span className="inline-flex items-center gap-2"><History className="h-4 w-4 text-ink-soft" />Recent category changes</span>}
         description="Audit trail: who changed what, when and how." />
       <div className="divide-y divide-line/70">
         {isLoading ? <div className="p-4"><Skeleton className="h-16" /></div> : !data?.length ? (
@@ -299,7 +299,7 @@ function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
       </> : undefined}>
       {!preview ? (
         <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line bg-cream/30 px-6 py-10 text-center hover:border-sage-300">
-          {busy ? <Loader2 className="h-6 w-6 animate-spin text-sage-600" /> : <Upload className="h-6 w-6 text-walnut-500" />}
+          {busy ? <Loader2 className="h-6 w-6 animate-spin text-sage-600" /> : <Upload className="h-6 w-6 text-ink-soft" />}
           <span className="text-sm font-medium">Choose a CSV or Excel file</span>
           <span className="text-xs text-ink-soft">Tip: export a category list first, edit the Doctor_Category column, then import it back.</span>
           <input type="file" accept=".csv,.xlsx" className="sr-only" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />

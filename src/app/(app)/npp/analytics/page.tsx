@@ -30,7 +30,7 @@ interface Analytics {
 
 const PERIODS: [Period, string][] = [["all", "All time"], ["today", "Today"], ["yesterday", "Yesterday"], ["7d", "Last 7 days"], ["30d", "Last 30 days"], ["month", "This month"], ["custom", "Custom range"]];
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${v}%`);
-const TOOLTIP = { contentStyle: { borderRadius: 12, border: "1px solid #E6DDCC", fontSize: 12 }, cursor: { fill: "rgba(135,169,107,0.10)" } };
+const TOOLTIP = { contentStyle: { borderRadius: 12, border: "1px solid #1e3055", fontSize: 12 }, cursor: { fill: "rgba(135,169,107,0.10)" } };
 
 export default function CategoryAnalyticsPage() {
   const { me } = useAuth();
@@ -96,15 +96,15 @@ export default function CategoryAnalyticsPage() {
             <CardBody className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chart} margin={{ left: 0, right: 8 }}>
-                  <CartesianGrid vertical={false} stroke="#EFE7D8" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#473F35" }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#776C5D" }} />
+                  <CartesianGrid vertical={false} stroke="#1e3055" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#a9bad6" }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#6b82a8" }} />
                   <Tooltip {...TOOLTIP} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="Emails sent" fill="#87A96B" radius={[4, 4, 0, 0]} maxBarSize={22} />
-                  <Bar dataKey="Email replies" fill="#465C36" radius={[4, 4, 0, 0]} maxBarSize={22} />
-                  <Bar dataKey="WhatsApp sent" fill="#E09A36" radius={[4, 4, 0, 0]} maxBarSize={22} />
-                  <Bar dataKey="WhatsApp replies" fill="#8F5413" radius={[4, 4, 0, 0]} maxBarSize={22} />
+                  <Bar dataKey="Emails sent" fill="#00c896" radius={[4, 4, 0, 0]} maxBarSize={22} />
+                  <Bar dataKey="Email replies" fill="#3ddcb1" radius={[4, 4, 0, 0]} maxBarSize={22} />
+                  <Bar dataKey="WhatsApp sent" fill="#f5a623" radius={[4, 4, 0, 0]} maxBarSize={22} />
+                  <Bar dataKey="WhatsApp replies" fill="#e2c97e" radius={[4, 4, 0, 0]} maxBarSize={22} />
                 </BarChart>
               </ResponsiveContainer>
             </CardBody>
@@ -154,9 +154,9 @@ export default function CategoryAnalyticsPage() {
             <CardBody className="h-80">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.distribution[dim]} layout="vertical" margin={{ left: 8, right: 16 }}>
-                  <CartesianGrid horizontal={false} stroke="#EFE7D8" />
-                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "#776C5D" }} />
-                  <YAxis type="category" dataKey="name" width={170} interval={0} tick={{ fontSize: 11, fill: "#473F35" }} tickFormatter={(v: string) => (v.length > 26 ? v.slice(0, 25) + "…" : v)} />
+                  <CartesianGrid horizontal={false} stroke="#1e3055" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "#6b82a8" }} />
+                  <YAxis type="category" dataKey="name" width={170} interval={0} tick={{ fontSize: 11, fill: "#a9bad6" }} tickFormatter={(v: string) => (v.length > 26 ? v.slice(0, 25) + "…" : v)} />
                   <Tooltip {...TOOLTIP} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                   {CATEGORY_KEYS.map((k) => <Bar key={k} dataKey={k} name={CATEGORY_META[k].label} stackId="c" fill={CATEGORY_META[k].bar} maxBarSize={16} />)}
