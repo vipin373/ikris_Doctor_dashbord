@@ -7,9 +7,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import {
-  CalendarClock, FlaskConical, Microscope, Syringe, UserSearch,
+  CalendarClock, Microscope, UserSearch,
   Activity, AlertTriangle, BarChart3, Bell, Briefcase, Cake, CalendarDays, ChevronDown, ChevronsLeft, ChevronsRight, Dna, FileSpreadsheet,
-  FileText, Globe2, HeartPulse, Inbox, LayoutDashboard, LayoutGrid, LogOut, Loader2, Menu, MessageSquareHeart, Pill, RefreshCw, Search, Send, Shield, Sparkles, Stethoscope,
+  FileText, Globe2, HeartPulse, Inbox, LayoutDashboard, LayoutGrid, LogOut, Loader2, Menu, MessageSquareHeart, RefreshCw, Search, Send, Shield, Sparkles, Stethoscope,
   UserPlus, Users, X,
 } from "lucide-react";
 import { useAuth } from "./auth-provider";
@@ -37,7 +37,6 @@ function useNav(): NavItem[] {
     { href: "/reminders", label: "Reminders", icon: Bell },
     { href: "/scheduler", label: "Reminder Scheduler", icon: CalendarClock },
     { href: "/discovery", label: "Doctor Discovery", icon: UserSearch },
-    { href: "/drug-workspace", label: "Drug Updates", icon: Microscope },
     { href: "/doctors", label: "Doctors", icon: Stethoscope },
   ];
   if (me.departments.includes("NPP")) {
@@ -61,9 +60,15 @@ function useNav(): NavItem[] {
     );
   }
   items.push(
-    { href: "/fda", label: "FDA", icon: Pill },
-    { href: "/ema", label: "EMA", icon: Syringe },
-    { href: "/pmda", label: "PMDA", icon: FlaskConical },
+    {
+      href: "/drug-workspace", label: "Drug Intelligence · FDA EMA PMDA", icon: Microscope,
+      children: [
+        { href: "/drug-workspace", label: "All regulators · auto template" },
+        { href: "/fda", label: "FDA workspace" },
+        { href: "/ema", label: "EMA workspace" },
+        { href: "/pmda", label: "PMDA workspace" },
+      ],
+    },
     {
       href: "/drug-intel", label: "International Drug Intelligence", icon: Globe2,
       children: [
@@ -133,7 +138,7 @@ function SubNav({ items, onNavigate, isActive, search }: { items: NavItem[]; onN
 }
 
 const PAGE_TITLES: [string, string][] = [
-  ["/dashboard", "Dashboard"], ["/reminders", "Reminders"], ["/scheduler", "Reminder Scheduler"], ["/discovery", "Doctor Discovery"], ["/drug-workspace", "Drug Intelligence"], ["/doctors", "Doctors"], ["/npp/categories", "NPP · Categories"],
+  ["/dashboard", "Dashboard"], ["/reminders", "Reminders"], ["/scheduler", "Reminder Scheduler"], ["/discovery", "Doctor Discovery"], ["/drug-workspace", "Drug Intelligence · FDA EMA PMDA"], ["/doctors", "Doctors"], ["/npp/categories", "NPP · Categories"],
   ["/npp/groups", "NPP · Groups"], ["/npp/outreach", "NPP · Campaigns"], ["/npp/inbox", "NPP · Replies"], ["/npp/analytics", "NPP · Analytics"],
   ["/npp", "NPP"], ["/rare-diseases", "Rare Diseases"], ["/new-doctors", "New Doctors"], ["/fda", "FDA"], ["/ema", "EMA"], ["/pmda", "PMDA"],
   ["/drug-intel", "International Drug Intelligence"], ["/templates", "Email Templates"], ["/calendar", "Calendar"], ["/birthdays", "Birthdays"],
@@ -173,7 +178,7 @@ function Sidebar({ onNavigate, collapsed = false, onToggle }: { onNavigate?: () 
       <div className={cn("relative flex-1 space-y-1 overflow-y-auto overflow-x-hidden py-3", collapsed ? "px-[10px]" : "px-3")}>
         {nav.map((item) => {
           const Icon = item.icon ?? Activity;
-          const active = isActive(item.href);
+          const active = isActive(item.href) || (item.href === "/drug-workspace" && (item.children ?? []).some((c) => isActive(c.href)));
           return (
             <div key={item.href}>
               <Link

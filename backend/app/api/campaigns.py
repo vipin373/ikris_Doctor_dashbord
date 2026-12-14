@@ -32,15 +32,20 @@ class CampaignIn(BaseModel):
     doctor_ids: list[str] = Field(min_length=1, max_length=5000)
     upload_rows: dict[str, dict] | None = None
     regulator: Literal["FDA", "EMA", "PMDA"] = "FDA"
+    # Auto KOL template: the message text is built from the drug record in the app and passed at generate time
+    # (manual body), so a bulk campaign may use it. Messages still need approval before sending.
+    auto_template: bool = False
 
 
 @router.post("/api/campaigns")
 async def create_campaign(body: CampaignIn, request: Request, user: CurrentUser = Depends(get_current_user)):
     if body.mode == "SINGLE" and len(body.doctor_ids) != 1:
         raise HTTPException(400, "A single message goes to exactly one doctor.")
-    if body.mode == "BULK" and body.message_method == "MANUAL":
+    if body.mode == "BULK" and body.message_method == "MANUAL" and not body.auto_template:
         raise HTTPException(400, "Bulk campaigns use a template or AI.")
-    data = body.model_dump()
+    if body.auto_template and (body.message_method != "MANUAL" or not body.drug_id):
+        raise HTTPException(400, "The auto template needs one selected drug.")
+    data = body.model_dump(exclude={"auto_template"})
     if body.drug_mode == "AUTO":
         data["drug_id"] = None
     result = await cs.create_campaign(user.db(), user, data)

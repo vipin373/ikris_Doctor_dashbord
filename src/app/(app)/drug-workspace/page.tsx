@@ -18,6 +18,11 @@ import { AREA_LABEL, fdaDate, INDIA_LABEL, type FdaDrug } from "@/lib/fda";
 import { RegulatorProvider, type RegulatorCode } from "@/lib/regulator";
 import type { RemindersResponse } from "@/lib/scheduler";
 import { cn } from "@/lib/utils";
+import { Textarea } from "@/components/ui/input";
+import {
+  approvals, displayName, emailHtml, emailSubject, groupKey, listenScript, readUrl, whatsappText,
+  type DrugGroup, type KolOptions,
+} from "@/lib/kol-template";
 
 type Mode = "auto" | "url" | "name";
 type Reg = "ALL" | RegulatorCode;
@@ -31,6 +36,53 @@ async function searchDrugs(q: string, reg: Reg, sort: "newest" | "name" = "newes
       .then((x) => x.items.map((d) => ({ ...d, regulator: d.regulator ?? r })))
       .catch(() => [] as FdaDrug[])));
   return res.flat().sort((a, b) => (b.approval_date ?? "").localeCompare(a.approval_date ?? "")).slice(0, 15);
+}
+
+const REG_ORDER: Record<string, number> = { FDA: 0, EMA: 1, PMDA: 2 };
+function groupDrugs(items: FdaDrug[]): DrugGroup[] {
+  const m = new Map<string, FdaDrug[]>();
+  items.forEach((d) => { const k = groupKey(d); m.set(k, [...(m.get(k) ?? []), d]); });
+  return [...m.entries()].map(([key, recs]) => {
+    const byReg = new Map<string, FdaDrug>();
+    recs.forEach((r) => { const c = r.regulator ?? "FDA"; if (!byReg.has(c)) byReg.set(c, r); });
+    const records = [...byReg.values()].sort((a, b) => REG_ORDER[a.regulator ?? "FDA"] - REG_ORDER[b.regulator ?? "FDA"]);
+    return { key, primary: records[0], records };
+  });
+}
+
+/** Finds the same molecule in the other regulators' data, so one card shows FDA + EMA + PMDA together. */
+function useMerged(g: DrugGroup | null): DrugGroup | null {
+  const missing = g ? REGS.filter((r) => !g.records.some((x) => (x.regulator ?? "FDA") === r)) : [];
+  const generic = g ? g.key : "";
+  const sib = useQuery({
+    queryKey: ["drug-siblings", g?.key, missing.join(",")],
+    enabled: !!g && missing.length > 0 && generic.length > 2,
+    staleTime: 300_000,
+    queryFn: async () => (await Promise.all(missing.map((r) =>
+      api.get<{ items: FdaDrug[] }>("/fda/drugs", { q: generic, regulator: r, india: "all", sort: "newest", page_size: 10 })
+        .then((x) => x.items.map((d) => ({ ...d, regulator: d.regulator ?? r })).filter((d) => groupKey(d) === g!.key).slice(0, 1))
+        .catch(() => [] as FdaDrug[])))).flat(),
+  });
+  const base = React.useMemo(() => {
+    if (!g) return null;
+    const extra = sib.data ?? [];
+    const records = [...g.records, ...extra].sort((a, b) => REG_ORDER[a.regulator ?? "FDA"] - REG_ORDER[b.regulator ?? "FDA"]);
+    return { ...g, records };
+  }, [g, sib.data]);
+  // List rows carry only summary columns; load the full record (indication, dosage, class) for each regulator.
+  const ids = base?.records.map((r) => r.id) ?? [];
+  const full = useQuery({
+    queryKey: ["drug-full", ids.join(",")],
+    enabled: ids.length > 0,
+    staleTime: 300_000,
+    queryFn: async () => Promise.all(ids.map((id) => api.get<{ drug: FdaDrug }>(`/fda/drugs/${id}`).then((x) => x.drug).catch(() => null))),
+  });
+  return React.useMemo(() => {
+    if (!base) return null;
+    const byId = new Map((full.data ?? []).filter(Boolean).map((d) => [d!.id, d!]));
+    const records = base.records.map((r) => ({ ...r, ...(byId.get(r.id) ?? {}), regulator: r.regulator ?? byId.get(r.id)?.regulator }));
+    return { ...base, records, primary: records[0] };
+  }, [base, full.data]);
 }
 
 function sourceUrl(d: FdaDrug) {
@@ -49,16 +101,6 @@ function areaOf(d: FdaDrug) {
   const a = d.therapeutic_areas?.[0] ?? d.department;
   return a ? AREA_LABEL[a] ?? a : d.therapeutic_area;
 }
-function summary(d: FdaDrug) {
-  const reg = d.regulator ?? "FDA";
-  return [
-    `${title(d)}${d.brand_name ? `, brand name ${d.brand_name}` : ""}${d.manufacturer ? `, from ${d.manufacturer}` : ""}.`,
-    d.approval_date ? `${reg} approval on ${fdaDate(d.approval_date)}.` : "",
-    d.indication ? `Indication: ${d.indication}` : "",
-    dosage(d) ? `Dosage: ${dosage(d)}.` : "",
-    mechanism(d) ? `Mechanism: ${mechanism(d)}.` : "",
-  ].filter(Boolean).join(" ");
-}
 
 export default function DrugWorkspacePage() {
   const qc = useQueryClient();
@@ -67,19 +109,35 @@ export default function DrugWorkspacePage() {
   const [q, setQ] = React.useState("");
   const [url, setUrl] = React.useState("");
   const [nm, setNm] = React.useState({ name: "", brand: "", spec: "" });
-  const [drugs, setDrugs] = React.useState<FdaDrug[]>([]);
+  const [groups, setGroups] = React.useState<DrugGroup[]>([]);
   const [idx, setIdx] = React.useState(0);
   const [loading, setLoading] = React.useState(false);
   const [note, setNote] = React.useState<string | null>(null);
   const [heading, setHeading] = React.useState("");
   const [tab, setTab] = React.useState<MsgTab>("WHATSAPP");
   const [templates, setTemplates] = React.useState<Record<string, string>>({});
+  const [tplMode, setTplMode] = React.useState<"AUTO" | "SAVED">("AUTO");
+  const [disclaimer, setDisclaimer] = React.useState("");
+  const [guideline, setGuideline] = React.useState("");
+  const [waEdit, setWaEdit] = React.useState<string | null>(null);
+  const [subjEdit, setSubjEdit] = React.useState<string | null>(null);
   const [dueOnly, setDueOnly] = React.useState(false);
   const [confirm, setConfirm] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [campaignId, setCampaignId] = React.useState<string | null>(null);
 
-  const drug = drugs[idx] ?? null;
+  const group = useMerged(groups[idx] ?? null);
+  const drug = group?.primary ?? null;
+  const kolOpts: KolOptions = React.useMemo(() => ({
+    disclaimer, guideline, signature: "Team Ikris Pharma Network",
+    origin: typeof window !== "undefined" ? window.location.origin : "",
+  }), [disclaimer, guideline]);
+  const auto = React.useMemo(() => group ? {
+    subject: emailSubject(group), html: emailHtml(group, kolOpts), wa: whatsappText(group, kolOpts), listen: listenScript(group, kolOpts),
+  } : null, [group, kolOpts]);
+  React.useEffect(() => { setWaEdit(null); setSubjEdit(null); }, [group?.key]);
+  const autoMode = tplMode === "AUTO";
+  const ready = autoMode ? !!auto : !!templates[`${drug?.regulator ?? "FDA"}:${tab}`];
   const regCode = (drug?.regulator ?? "FDA") as RegulatorCode;
   const tplKey = `${regCode}:${tab}`;
   const templateId = templates[tplKey] ?? "";
@@ -95,8 +153,8 @@ export default function DrugWorkspacePage() {
   const run = async (fn: () => Promise<FdaDrug[]>, label: string, emptyNote: string) => {
     setLoading(true); setNote(null); setHeading(label);
     try {
-      const items = await fn();
-      setDrugs(items); setIdx(0);
+      const items = groupDrugs(await fn());
+      setGroups(items); setIdx(0);
       if (!items.length) setNote(emptyNote);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Search failed");
@@ -106,7 +164,7 @@ export default function DrugWorkspacePage() {
   };
 
   const latest = () => run(() => searchDrugs("", reg), `Latest ${reg === "ALL" ? "FDA · EMA · PMDA" : reg} approvals`, "No approvals in your data yet.");
-  const auto = () => q.trim() && run(() => searchDrugs(q.trim(), reg), `Results for “${q.trim()}”`, `“${q.trim()}” is not in your ${reg === "ALL" ? "FDA / EMA / PMDA" : reg} data.`);
+  const autoSearch = () => q.trim() && run(() => searchDrugs(q.trim(), reg), `Results for “${q.trim()}”`, `“${q.trim()}” is not in your ${reg === "ALL" ? "FDA / EMA / PMDA" : reg} data.`);
   const fromUrl = () => url.trim() && run(async () => {
     const r = await api.post<{ items: FdaDrug[]; note: string | null }>("/scheduler/drug-from-url", { url: url.trim() });
     if (r.note) setNote(r.note);
@@ -128,16 +186,17 @@ export default function DrugWorkspacePage() {
   }, `Results for “${nm.name.trim()}”`, `“${nm.name.trim()}” is not in your data. Add it through the FDA / EMA / PMDA sync or Import first.`);
 
   const send = async () => {
-    if (!drug || !templateId || !doctorIds.length) return;
+    if (!drug || !ready || !doctorIds.length || !group) return;
     setBusy("Creating the campaign…");
     try {
       const res = await api.post<{ campaign: { id: string }; counts: { pending: number; skipped: number } }>("/campaigns", {
-        name: `Scheduled: ${title(drug)} (${regCode} ${tab === "WHATSAPP" ? "WhatsApp" : "Email"})`.slice(0, 200),
-        mode: "BULK", objective: null, channel: tab, message_method: "TEMPLATE", drug_mode: "MANUAL",
-        drug_id: drug.id, template_id: templateId, doctor_ids: doctorIds, regulator: regCode,
+        name: `Scheduled: ${title(drug)} (${regCode} ${tab === "WHATSAPP" ? "WhatsApp" : "Email"}${autoMode ? " · auto template" : ""})`.slice(0, 200),
+        mode: "BULK", objective: null, channel: tab, message_method: autoMode ? "MANUAL" : "TEMPLATE", drug_mode: "MANUAL",
+        drug_id: drug.id, template_id: autoMode ? null : templateId, doctor_ids: doctorIds, regulator: regCode, auto_template: autoMode,
       });
       setBusy("Preparing messages for review…");
-      await generateAll(res.campaign.id, (made, pending) => setBusy(`Preparing messages… ${made}/${pending}`));
+      const manual = autoMode && auto ? (tab === "EMAIL" ? { subject: subjEdit ?? auto.subject, body: auto.html } : { body: waEdit ?? auto.wa }) : undefined;
+      await generateAll(res.campaign.id, (made, pending) => setBusy(`Preparing messages… ${made}/${pending}`), manual);
       await api.post("/scheduler/reminders/link-campaign", { reminder_ids: recipients.map((r) => r.id), campaign_id: res.campaign.id });
       qc.invalidateQueries({ queryKey: ["sched-reminders"] });
       toast.info(`${res.counts.pending} message(s) ready for review${res.counts.skipped ? `; ${res.counts.skipped} skipped (reasons in review)` : ""}. Nothing has been sent yet.`);
@@ -167,7 +226,7 @@ export default function DrugWorkspacePage() {
         description="FDA · EMA · PMDA approvals · Paste a link · Enter a drug name · Preview the message and send to scheduled doctors after approval"
         actions={<>
           <Button variant="outline" onClick={latest}><Sparkles className="h-4 w-4 text-[#e2c97e]" /> Latest Approvals</Button>
-          <Button className="!bg-[#00c896] hover:!bg-[#00b386]" disabled={!drug || !doctorIds.length} onClick={() => setConfirm(true)}>
+          <Button className="!bg-[#00c896] hover:!bg-[#00b386]" disabled={!drug || !ready || !doctorIds.length} onClick={() => setConfirm(true)}>
             <Send className="h-4 w-4" /> Send to Scheduled
           </Button>
         </>}
@@ -189,7 +248,7 @@ export default function DrugWorkspacePage() {
               <span className="mr-1 text-[11px] text-ink-soft">Source:</span>
               {(["ALL", ...REGS] as Reg[]).map((r) => <Chip key={r} on={reg === r} onClick={() => setReg(r)} className="h-6 px-2.5 text-[10.5px]">{r === "ALL" ? "All" : r}</Chip>)}
             </div>
-            <form className="mt-3" onSubmit={(e) => { e.preventDefault(); (mode === "auto" ? auto : mode === "url" ? fromUrl : byName)(); }}>
+            <form className="mt-3" onSubmit={(e) => { e.preventDefault(); (mode === "auto" ? autoSearch : mode === "url" ? fromUrl : byName)(); }}>
               {mode === "auto" && (
                 <div className="flex gap-2">
                   <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Osimertinib, Pembrolizumab, Zanubrutinib…" />
@@ -230,18 +289,18 @@ export default function DrugWorkspacePage() {
             ) : (
               <>
                 <div className="flex items-center justify-between border-b border-line px-5 py-2.5 text-[11px] text-ink-soft">
-                  <span>{heading}</span><span>{idx + 1} / {drugs.length}</span>
+                  <span>{heading}</span><span>{idx + 1} / {groups.length}</span>
                 </div>
-                <DrugSlide d={drug} />
+                <DrugSlide d={drug} g={group!} />
                 <div className="mt-auto flex items-center justify-between border-t border-line px-5 py-3">
                   <Button variant="outline" size="sm" disabled={idx === 0} onClick={() => setIdx(idx - 1)}>← Prev</Button>
                   <div className="flex gap-1.5">
-                    {drugs.map((_, i) => (
+                    {groups.map((_, i) => (
                       <button key={i} type="button" onClick={() => setIdx(i)} aria-label={`Drug ${i + 1}`}
                         className={cn("h-1.5 rounded-full transition-all", i === idx ? "w-5 bg-[#0099e6]" : "w-1.5 bg-[#253a60] hover:bg-[#3a5585]")} />
                     ))}
                   </div>
-                  <Button variant="outline" size="sm" disabled={idx >= drugs.length - 1} onClick={() => setIdx(idx + 1)}>Next →</Button>
+                  <Button variant="outline" size="sm" disabled={idx >= groups.length - 1} onClick={() => setIdx(idx + 1)}>Next →</Button>
                 </div>
               </>
             )}
@@ -260,13 +319,25 @@ export default function DrugWorkspacePage() {
                 </button>
               ))}
             </div>
-            <TemplateSelect channel={tab} value={templateId} onChange={(id) => setTemplates((t) => ({ ...t, [tplKey]: id }))} />
-            <Preview drug={drug} channel={tab} templateId={templateId} />
+            <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-line p-1">
+              {([["AUTO", "✨ Auto template"], ["SAVED", "Saved template"]] as const).map(([k, l]) => (
+                <button key={k} type="button" onClick={() => setTplMode(k)}
+                  className={cn("rounded-md py-1.5 text-[11.5px] font-semibold", tplMode === k ? "bg-[rgba(0,118,198,0.2)] text-[#3db5f2]" : "text-ink-soft hover:text-ink")}>{l}</button>
+              ))}
+            </div>
+            {autoMode ? (
+              <AutoPreview channel={tab} auto={auto} name={group ? displayName(group) : ""}
+                waEdit={waEdit} setWaEdit={setWaEdit} subjEdit={subjEdit} setSubjEdit={setSubjEdit}
+                disclaimer={disclaimer} setDisclaimer={setDisclaimer} guideline={guideline} setGuideline={setGuideline} />
+            ) : (<>
+              <TemplateSelect channel={tab} value={templateId} onChange={(id) => setTemplates((t) => ({ ...t, [tplKey]: id }))} />
+              <Preview drug={drug} channel={tab} templateId={templateId} />
+            </>)}
 
             <div className="grid grid-cols-2 gap-2">
-              <a href={drug ? sourceUrl(drug) ?? undefined : undefined} target="_blank" rel="noreferrer"
+              <a href={group ? readUrl(group) ?? undefined : undefined} target="_blank" rel="noreferrer"
                 className={cn("flex flex-col items-center rounded-lg border border-[rgba(0,153,230,0.35)] bg-[rgba(0,153,230,0.08)] py-2 text-[11.5px] font-bold text-[#3db5f2]",
-                  !(drug && sourceUrl(drug)) && "pointer-events-none opacity-40")}>
+                  !(group && readUrl(group)) && "pointer-events-none opacity-40")}>
                 <span className="flex items-center gap-1.5"><BookOpen className="h-3.5 w-3.5" /> READ</span>
                 <span className="text-[10px] font-normal">Full official record</span>
               </a>
@@ -275,17 +346,17 @@ export default function DrugWorkspacePage() {
                 <span className="text-[10px] font-normal">Audio summary</span>
               </div>
             </div>
-            {drug ? <ListenBar key={drug.id} text={summary(drug)} title={`Audio summary for ${title(drug)}`} />
+            {drug && auto ? <ListenBar key={drug.id + auto.listen.length} text={auto.listen} title={`Audio summary for ${group ? displayName(group) : title(drug)}`} />
               : <p className="rounded-lg border border-line bg-cream px-3 py-2.5 text-[11px] text-ink-soft">Audio is ready when a drug is selected.</p>}
 
             <div className="flex items-center justify-between text-[11px] text-ink-soft">
               <span>{reminders.isLoading ? "Loading scheduled doctors…" : `${doctorIds.length} scheduled doctor(s) for ${tab === "WHATSAPP" ? "WhatsApp" : "Email"}`}</span>
               <label className="flex items-center gap-1.5"><input type="checkbox" checked={dueOnly} onChange={(e) => setDueOnly(e.target.checked)} /> Due now only</label>
             </div>
-            <Button className="w-full !bg-[#00c896] hover:!bg-[#00b386]" disabled={!drug || !templateId || !doctorIds.length} onClick={() => setConfirm(true)}>
+            <Button className="w-full !bg-[#00c896] hover:!bg-[#00b386]" disabled={!drug || !ready || !doctorIds.length} onClick={() => setConfirm(true)}>
               <Send className="h-4 w-4" /> Send to {doctorIds.length} Doctors
             </Button>
-            {!templateId && drug && <p className="text-[10.5px] text-ink-soft">Pick a template to send.</p>}
+            {!ready && drug && <p className="text-[10.5px] text-ink-soft">Pick a template to send.</p>}
           </Card>
         </RegulatorProvider>
       </div>
@@ -294,12 +365,12 @@ export default function DrugWorkspacePage() {
         description={drug ? `${title(drug)} · ${regCode} · ${tab === "WHATSAPP" ? "WhatsApp" : "Email"} · ${doctorIds.length} scheduled doctor(s)` : ""}
         footer={<>
           <Button variant="outline" disabled={!!busy} onClick={() => setConfirm(false)}>Cancel</Button>
-          <Button disabled={!!busy || !templateId} onClick={send}>{busy ? <><Loader2 className="h-4 w-4 animate-spin" /> {busy}</> : <>Create & review</>}</Button>
+          <Button disabled={!!busy || !ready} onClick={send}>{busy ? <><Loader2 className="h-4 w-4 animate-spin" /> {busy}</> : <>Create & review</>}</Button>
         </>}>
         <p className="text-[12.5px] leading-relaxed text-ink-muted">
-          This creates one message per doctor from the selected template and opens the review screen. <b className="text-ink">Nothing is sent until you approve and press Send there.</b> The scheduled reminders move to “In campaign”.
+          This creates one message per doctor from the {autoMode ? "auto template shown in the preview" : "selected template"} and opens the review screen. <b className="text-ink">Nothing is sent until you approve and press Send there.</b> The scheduled reminders move to “In campaign”.
         </p>
-        {!templateId && <p className="mt-2 text-[12px] text-[#f8c063]">Choose a template in the message preview first.</p>}
+        {!ready && <p className="mt-2 text-[12px] text-[#f8c063]">Choose a template in the message preview first.</p>}
       </Dialog>
     </div>
   );
@@ -315,38 +386,64 @@ function Field({ label, value, wide, highlight }: { label: string; value: React.
   );
 }
 
-function DrugSlide({ d }: { d: FdaDrug }) {
-  const reg = d.regulator ?? "FDA";
-  const year = d.approval_date?.slice(0, 4);
+function DrugSlide({ d, g }: { d: FdaDrug; g: DrugGroup }) {
+  const ind = g.records.map((r) => r.indication).find(Boolean) ?? null;
   const facts = [
-    d.approval_date && `${reg} approval ${fdaDate(d.approval_date)}`,
-    d.marketing_status,
-    d.orphan && "Orphan designation (stated by source)",
+    ...g.records.map((r) => r.approval_date && `${r.regulator ?? "FDA"} approval ${fdaDate(r.approval_date)}${r.marketing_status ? ` (${r.marketing_status})` : ""}`),
+    g.records.some((r) => r.orphan) && "Orphan designation (stated by source)",
     d.india_status && `India: ${INDIA_LABEL[d.india_status] ?? d.india_status}`,
   ].filter(Boolean).join(" · ");
-  const src = sourceUrl(d);
   return (
     <div className="space-y-3 px-5 py-4">
       <div className="flex flex-wrap gap-1.5">
-        <Badge tone={reg === "FDA" ? "brand" : reg === "EMA" ? "violet" : "sky"}>{reg}{year ? ` ${year}` : ""}</Badge>
+        {approvals(g).map((a) => (
+          <Badge key={a.reg} tone={a.reg === "FDA" ? "brand" : a.reg === "EMA" ? "violet" : "sky"}>{a.reg}{a.year ? ` ${a.year}` : ""}</Badge>
+        ))}
         {areaOf(d) && <Badge tone="green">🏥 {areaOf(d)}</Badge>}
-        {d.orphan && <Badge tone="amber">Orphan</Badge>}
+        {g.records.some((r) => r.orphan) && <Badge tone="amber">Orphan</Badge>}
       </div>
       <div>
         <h2 className="font-display text-[30px] leading-tight text-ink">{title(d)}</h2>
         <p className="text-[12.5px] text-ink-soft">{d.brand_name && <b className="text-ink-muted">{d.brand_name}</b>}{d.brand_name && d.manufacturer ? " · " : ""}{d.manufacturer}</p>
       </div>
       <div className="grid gap-2.5 md:grid-cols-2">
-        <Field label="Indication" value={d.indication} />
+        <Field label="Indication" value={ind} />
         <Field label="Dosage" value={dosage(d)} />
-        <Field label="Mechanism" value={mechanism(d)} wide />
-        <Field label="Key facts" value={facts} wide highlight />
+        <Field label="Mechanism" value={mechanism(d) ?? g.records.map(mechanism).find(Boolean) ?? null} wide />
+        <Field label="Approvals & key facts" value={facts} wide highlight />
       </div>
-      {src && (
-        <a href={src} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-[11px] text-ink-soft hover:text-ink">
-          <ExternalLink className="h-3 w-3" /> Source: <span className="text-[#3db5f2]">{new URL(src).hostname.replace(/^www\./, "")}</span>
-        </a>
+      <div className="flex flex-wrap gap-1.5">
+        {g.records.map((r) => sourceUrl(r) && (
+          <a key={r.id} href={sourceUrl(r)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-[11px] text-ink-soft hover:text-ink">
+            <ExternalLink className="h-3 w-3" /> {r.regulator ?? "FDA"}: <span className="text-[#3db5f2]">{new URL(sourceUrl(r)!).hostname.replace(/^www\./, "")}</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AutoPreview({ channel, auto, name, waEdit, setWaEdit, subjEdit, setSubjEdit, disclaimer, setDisclaimer, guideline, setGuideline }: {
+  channel: MsgTab; auto: { subject: string; html: string; wa: string; listen: string } | null; name: string;
+  waEdit: string | null; setWaEdit: (v: string | null) => void; subjEdit: string | null; setSubjEdit: (v: string | null) => void;
+  disclaimer: string; setDisclaimer: (v: string) => void; guideline: string; setGuideline: (v: string) => void;
+}) {
+  if (!auto) return <div className="rounded-lg border border-line bg-cream px-3.5 py-3 text-[12px] italic text-ink-soft">Select a drug — the message is filled automatically in the KOL brief format.</div>;
+  const doc = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#1d2433;padding:14px;margin:0">${auto.html}</body></html>`;
+  return (
+    <div className="space-y-2">
+      <p className="text-[10.5px] text-ink-soft">Filled from the FDA / EMA / PMDA record of <b className="text-ink-muted">{name}</b> in the brief format (READ · LISTEN · Drug name · Approvals · Indications · Dosage · class). Empty data is left out.</p>
+      {channel === "EMAIL" ? (<>
+        <Input value={subjEdit ?? auto.subject} onChange={(e) => setSubjEdit(e.target.value)} placeholder="Subject" />
+        <iframe title="Email preview" sandbox="" srcDoc={doc} className="h-[300px] w-full rounded-lg border border-line bg-white" />
+      </>) : (
+        <>
+          <Textarea value={waEdit ?? auto.wa} onChange={(e) => setWaEdit(e.target.value)} rows={11} voice={false} className="text-[12px] leading-relaxed" />
+          {waEdit !== null && <button type="button" onClick={() => setWaEdit(null)} className="text-[10.5px] text-[#3db5f2] hover:underline">Reset to the auto text</button>}
+        </>
       )}
+      <Textarea value={guideline} onChange={(e) => setGuideline(e.target.value)} rows={2} placeholder="Optional guideline note (e.g. NCCN recommendation) — typed by you, added as its own section" className="text-[11.5px]" />
+      <Textarea value={disclaimer} onChange={(e) => setDisclaimer(e.target.value)} rows={2} placeholder="Disclaimer (your approved wording)" className="text-[11.5px]" />
     </div>
   );
 }

@@ -53,3 +53,10 @@ def test_dashboard_coverage_counts():
     assert t["20th Email"]["sent"] == 0 and t["20th Email"]["remaining_valid"] == 1
     assert t["Email Template 1"]["sent"] == 1 and t["Email Template 1"]["remaining_valid"] == 1
     assert "1st Email" not in {x["label"] for x in coverage(docs, ev, ["RARE_DISEASES"])["templates"]}
+
+
+def test_auto_template_flag_is_not_stored():
+    from app.api.campaigns import CampaignIn
+    c = CampaignIn(name="x", mode="BULK", channel="EMAIL", message_method="MANUAL", drug_mode="MANUAL",
+                   drug_id="d", doctor_ids=["a"], auto_template=True)
+    assert "auto_template" not in c.model_dump(exclude={"auto_template"})
