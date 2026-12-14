@@ -47,8 +47,31 @@ async def dashboard_summary(user: CurrentUser = Depends(get_current_user)):
         data["outreach"] = await db.rpc("dashboard_outreach")
     except SupabaseError:
         data["outreach"] = None
+    try:
+        data["contacts"] = await _contact_counts(db)
+    except SupabaseError:
+        data["contacts"] = None
     data["role"] = user.role
     return data
+
+
+async def _contact_counts(db) -> dict:
+    """Valid email IDs (normalised email, not marked "Invalid" in the sheet's Error column) and WhatsApp numbers."""
+    rows = await db.select_all("doctors", [("select", "department,email_norm,whatsapp_number,err:extra->>Error")])
+    out: dict = {"valid_email": 0, "invalid_email": 0, "no_email": 0, "whatsapp": 0, "by_department": {}}
+    for r in rows:
+        dep = out["by_department"].setdefault(r["department"], {"valid_email": 0, "whatsapp": 0})
+        if not r.get("email_norm"):
+            out["no_email"] += 1
+        elif (r.get("err") or "").strip().lower() == "invalid":
+            out["invalid_email"] += 1
+        else:
+            out["valid_email"] += 1
+            dep["valid_email"] += 1
+        if (r.get("whatsapp_number") or "").strip():
+            out["whatsapp"] += 1
+            dep["whatsapp"] += 1
+    return out
 
 
 # --------------------------------------------------------------------------- patient feedback

@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, ArrowRight, Bell, Cake, Dna, HeartPulse, Mail, MessageCircle, MessageSquareHeart, Send, Stethoscope, Users } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bell, Cake, Dna, HeartPulse, Mail, MailCheck, MessageCircle, MessageSquareHeart, Send, Smartphone, Stethoscope, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCountUp } from "@/lib/motion";
 import { CATEGORY_META, CategoryCards, catKey } from "@/components/npp/shared";
@@ -168,11 +168,17 @@ export default function DashboardPage() {
       ) : (
         <>
           {data.outreach && (
-            <div className="stagger mb-2 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className={cn("stagger mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2", data.contacts && "lg:grid-cols-4")}>
+              {data.contacts && (<>
+                <StatCard label="Total valid email IDs" value={number(data.contacts.valid_email)} icon={MailCheck} tone="sky"
+                  hint={[deptSplit(data.contacts.by_department, "valid_email"), `${number(data.contacts.invalid_email)} invalid · ${number(data.contacts.no_email)} no email`].filter(Boolean).join(" · ")} />
+                <StatCard label="Total WhatsApp numbers" value={number(data.contacts.whatsapp)} icon={Smartphone} tone="violet"
+                  hint={deptSplit(data.contacts.by_department, "whatsapp") || `${number(data.total_doctors - data.contacts.whatsapp)} doctors without a WhatsApp number`} />
+              </>)}
               <StatCard label="Total emails sent" value={number(data.outreach.totals.email_sent_messages)} icon={Mail} tone="brand"
-                hint={`${number(data.outreach.totals.email_sent_doctors)} doctors reached · ${number(data.outreach.reply_totals.email_replied_doctors)} replied`} />
+                hint={`${number(data.outreach.totals.email_sent_doctors)} ${data.outreach.totals.email_sent_doctors === 1 ? "doctor" : "doctors"} reached · ${number(data.outreach.reply_totals.email_replied_doctors)} replied`} />
               <StatCard label="Total WhatsApp sent" value={number(data.outreach.totals.whatsapp_sent_messages)} icon={MessageCircle} tone="green"
-                hint={`${number(data.outreach.totals.whatsapp_sent_doctors)} doctors reached · ${number(data.outreach.reply_totals.whatsapp_replied_doctors)} replied`} />
+                hint={`${number(data.outreach.totals.whatsapp_sent_doctors)} ${data.outreach.totals.whatsapp_sent_doctors === 1 ? "doctor" : "doctors"} reached · ${number(data.outreach.reply_totals.whatsapp_replied_doctors)} replied`} />
             </div>
           )}
 
@@ -181,7 +187,7 @@ export default function DashboardPage() {
             <div className={cn("stagger grid grid-cols-2 gap-4",
               me?.departments.includes("NPP") && me?.departments.includes("RARE_DISEASES") ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
               <StatCard label="Total doctors" value={number(data.total_doctors)} icon={Users}
-                hint={`${number(data.with_email)} have a working email address · ${number(data.with_phone)} have a phone number`} />
+                hint={data.contacts ? `${number(data.contacts.valid_email)} valid email IDs · ${number(data.with_phone)} have a phone number` : `${number(data.with_email)} have a working email address · ${number(data.with_phone)} have a phone number`} />
               {me?.departments.includes("NPP") && (
                 <StatCard label="NPP doctors" value={number(data.by_department.NPP)} icon={HeartPulse} tone="sky"
                   hint={`Oncology ${number(sub("Oncology"))} · Hematology ${number(sub("Hematology"))}`} />
@@ -329,4 +335,9 @@ function LocationChart({ cities, states }: { cities: { city: string; count: numb
       </CardBody>
     </Card>
   );
+}
+
+function deptSplit(by: Record<string, { valid_email: number; whatsapp: number }>, key: "valid_email" | "whatsapp"): string {
+  const parts = Object.entries(by).map(([d, v]) => `${d === "NPP" ? "NPP" : d === "RARE_DISEASES" ? "Rare" : d} ${number(v[key])}`);
+  return parts.length > 1 ? parts.join(" · ") : "";
 }

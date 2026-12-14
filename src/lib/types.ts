@@ -120,6 +120,7 @@ export interface DashboardSummary {
   top_states?: { state: string; count: number }[];
   with_email: number;
   with_phone: number;
+  contacts?: { valid_email: number; invalid_email: number; no_email: number; whatsapp: number; by_department: Record<string, { valid_email: number; whatsapp: number }> } | null;
   data_issue_doctors: number;
   emails_sent: number;
   emails_failed: number;
