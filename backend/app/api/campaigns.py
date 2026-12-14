@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ..core.config import get_settings
-from ..core.security import CurrentUser, get_current_user
+from ..core.security import CurrentUser, get_current_user, require_admin
 from ..core.supabase import PostgREST, SupabaseError
 from ..services import campaign_service as cs
 from ..services import whatsapp_service
@@ -246,6 +246,26 @@ async def email_send(body: SendOneIn, request: Request, user: CurrentUser = Depe
     await audit("Email sent" if res["status"] == "SENT" else "Email send failed", user, "generated_messages",
                 body.message_id, {"status": res["status"], "error": res.get("error")}, request)
     return res
+
+
+@router.post("/api/email/test")
+async def email_test(request: Request, user: CurrentUser = Depends(require_admin)):
+    """Admin only: sends one test email to the signed-in admin's own address to check the SMTP settings.
+    Never goes to a doctor."""
+    from ..services import email_service
+    from ..services.whatsapp_service import ProviderNotConfigured
+    s = get_settings()
+    try:
+        res = await email_service.send_email(
+            user.email, "Ikris Doctor Connect – test email",
+            f"<p>This is a test email from Ikris Doctor Connect.</p><p>Sent from <b>{s.smtp_user}</b> via {s.smtp_host}. "
+            "If you can read this, email sending works.</p>",
+            f"This is a test email from Ikris Doctor Connect, sent from {s.smtp_user} via {s.smtp_host}.")
+    except ProviderNotConfigured as exc:
+        raise HTTPException(400, str(exc))
+    await audit("Test email sent" if res.ok else "Test email failed", user, "email", None,
+                {"to": user.email, "error": res.error}, request)
+    return {"ok": res.ok, "to": user.email, "from": s.email_from, "error": res.error}
 
 
 class AIGenerateIn(BaseModel):

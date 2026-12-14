@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound } from "lucide-react";
+import { Copy, KeyRound, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
@@ -22,6 +22,12 @@ export function FdaSettingsDialog({ onClose }: { onClose: () => void }) {
     mutationFn: () => api.put("/fda/settings", { schedule: form!.schedule, sender: form!.sender }),
     onSuccess: () => { toast.success("FDA settings saved"); qc.invalidateQueries({ queryKey: ["fda-settings"] }); onClose(); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Save failed"),
+  });
+  const testEmail = useMutation({
+    mutationFn: () => api.post<{ ok: boolean; to: string; from: string; error: string | null }>("/email/test", {}),
+    onSuccess: (r) => r.ok ? toast.success(`Test email sent to ${r.to} from ${r.from}. Check the inbox (and spam).`)
+      : toast.error(`Email failed: ${r.error ?? "unknown error"}`, { duration: 12000 }),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not send the test email"),
   });
   const token = useMutation({
     mutationFn: (kind: "automation" | "webhook") => api.post<{ kind: string; token: string; webhook_url?: string; endpoint?: string }>("/fda/settings/token", { kind }),
@@ -53,6 +59,7 @@ export function FdaSettingsDialog({ onClose }: { onClose: () => void }) {
           <section className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Connections</p>
             <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" disabled={testEmail.isPending} onClick={() => testEmail.mutate()}><Mail className="h-3.5 w-3.5" /> {testEmail.isPending ? "Sending…" : "Send test email to me"}</Button>
               <Button size="sm" variant="outline" disabled={token.isPending} onClick={() => token.mutate("webhook")}><KeyRound className="h-3.5 w-3.5" /> {data?.tokens?.webhook_token ? "New" : "Create"} Cunnekt webhook URL</Button>
               <span className="text-xs text-ink-soft">{data?.tokens?.webhook_token ? `Last created ${formatDateTime(data.tokens.webhook_token)}` : "Needed for Delivered / Read statuses"}</span>
             </div>
