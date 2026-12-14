@@ -56,7 +56,7 @@ def _check(t: TemplateIn) -> None:
     if t.channel in ("EMAIL", "BOTH") and not (t.subject or "").strip():
         raise HTTPException(400, "Email templates need a subject.")
     if t.whatsapp_approval_status == "APPROVED" and not t.whatsapp_template_name:
-        raise HTTPException(400, "Enter the Cunnekt template name before marking it approved.")
+        raise HTTPException(400, "Enter the WhatsApp template name before marking it approved.")
 
 
 @router.get("")

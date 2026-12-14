@@ -520,7 +520,7 @@ async def _whatsapp_template(user: CurrentUser, template_id: str | None) -> dict
         raise HTTPException(404, "WhatsApp template not found")
     t = rows[0]
     if t.get("whatsapp_approval_status") != "APPROVED" or not t.get("whatsapp_template_name"):
-        raise HTTPException(400, "This WhatsApp template is not approved in Cunnekt yet")
+        raise HTTPException(400, f"This WhatsApp template is not approved in {get_settings().whatsapp_provider_name} yet")
     doctor_vars = {"doctor_name", "specialty", "hospital", "city", "state", "category"}
     unsupported = [v for v in (t.get("whatsapp_variables") or []) if v not in doctor_vars]
     if unsupported:
@@ -534,7 +534,7 @@ def _config_problem(channel: str) -> str | None:
     if channel == "EMAIL" and s.missing_email_config:
         return "Email is not configured on the server: " + ", ".join(s.missing_email_config)
     if channel == "WHATSAPP" and not s.whatsapp_configured:
-        return "WhatsApp is not configured on the server: CUNNEKT_API_KEY"
+        return "WhatsApp is not configured on the server (Cunnekt or the Ikris chatbot)"
     return None
 
 
@@ -706,7 +706,7 @@ async def outreach_templates(user: CurrentUser = Depends(npp_user)):
     for r in rows:
         bad = [v for v in (r.get("whatsapp_variables") or []) if v not in doctor_vars]
         r["usable"] = r.get("whatsapp_approval_status") == "APPROVED" and bool(r.get("whatsapp_template_name")) and not bad
-        r["reason"] = (None if r["usable"] else "Not approved in Cunnekt" if r.get("whatsapp_approval_status") != "APPROVED"
+        r["reason"] = (None if r["usable"] else f"Not approved in {get_settings().whatsapp_provider_name}" if r.get("whatsapp_approval_status") != "APPROVED"
                        else "Needs drug details: " + ", ".join(bad))
     return rows
 

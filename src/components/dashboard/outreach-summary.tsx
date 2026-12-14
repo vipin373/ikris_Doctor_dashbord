@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Mail, MessageCircle } from "lucide-react";
 import { useTilt } from "@/lib/motion";
 import { cn, formatDate, number } from "@/lib/utils";
+import { useWaProvider } from "@/lib/wa-provider";
 
 export interface OutreachRound {
   channel: "EMAIL" | "WHATSAPP";
@@ -102,6 +103,7 @@ function TotalCard({ channel, sentDoctors, sentMessages, replied, auto }: { chan
 
 /** Clear picture of outreach: per email / WhatsApp round, who received it and who replied. */
 export function OutreachSummary({ data }: { data: OutreachData }) {
+  const waName = useWaProvider();
   const emails = sortRounds(data.rounds.filter((r) => r.channel === "EMAIL"));
   const whatsapp = sortRounds(data.rounds.filter((r) => r.channel === "WHATSAPP"));
   return (
@@ -126,7 +128,7 @@ export function OutreachSummary({ data }: { data: OutreachData }) {
           <div className="mb-2.5 flex flex-wrap items-end justify-between gap-2">
             <div>
               <h2 className="text-base font-bold text-ink">WhatsApp: who received it and who replied</h2>
-              <p className="text-xs text-ink-soft">Replies appear once Cunnekt sends incoming messages to the dashboard, or the sheet&apos;s WhatsApp Reply column is filled.</p>
+              <p className="text-xs text-ink-soft">Replies appear once {waName} sends incoming messages to the dashboard, or the sheet&apos;s WhatsApp Reply column is filled.</p>
             </div>
             <Link href="/doctors?reply=whatsapp" className="text-xs font-semibold text-sage-700 hover:underline">See doctors who replied →</Link>
           </div>

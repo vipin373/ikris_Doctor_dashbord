@@ -12,6 +12,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from ..core.config import get_settings
 from ..core.security import CurrentUser
 from . import ai_message_service as ai
 from . import email_service, whatsapp_service
@@ -212,7 +213,7 @@ async def _build(db, user: CurrentUser, campaign: dict, cd: dict, doctor: dict, 
                         issues.append(issue("block", f"WhatsApp template variable {{{{{var}}}}} has no value."))
                     params.append(str(val or ""))
             else:
-                issues.append(issue("warn", "The Cunnekt template is not approved yet, so this goes as a free-form "
+                issues.append(issue("warn", f"The {get_settings().whatsapp_provider_name} WhatsApp template is not approved yet, so this goes as a free-form "
                                             "WhatsApp message (delivered only within 24 hours of the doctor's last message)."))
     else:  # AI
         if not drug:
@@ -253,7 +254,7 @@ async def _build(db, user: CurrentUser, campaign: dict, cd: dict, doctor: dict, 
                     issues.append(issue("block", "Email subject is empty."))
         if channel == "WHATSAPP":
             issues.append(issue("warn", "AI-written WhatsApp goes as a free-form message (delivered only within 24 hours "
-                                        "of the doctor's last message). Use an approved Cunnekt template for cold outreach."))
+                                        "of the doctor's last message). Use an approved WhatsApp template for cold outreach."))
     if channel == "WHATSAPP" and method == "MANUAL":
         issues.append(issue("warn", "Free-form WhatsApp is delivered only within 24 hours of the doctor's last message."))
     if drug and drug.get("review_flags"):
@@ -377,7 +378,7 @@ async def send_one(db, user: CurrentUser, message_id: str) -> dict[str, Any]:
         text = m["body"]
         use_template = bool(template and template.get("whatsapp_template_name")
                             and template.get("whatsapp_approval_status") == "APPROVED" and m["method"] == "TEMPLATE")
-        provider = "CUNNEKT"
+        provider = "IKRIS_CHATBOT" if get_settings().use_ikris_chatbot else "CUNNEKT"
         if use_template:
             # Messages generated before the template was approved carry no parameters;
             # fill {{1}}, {{2}}, ... from the same data the message body was built from.

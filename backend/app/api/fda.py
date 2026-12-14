@@ -51,7 +51,7 @@ async def config_status(user: CurrentUser = Depends(get_current_user)):
         "openrouter": bool(s.openrouter_api_key),
         "openrouter_model": s.openrouter_model if s.openrouter_api_key else None,
         "cunnekt": s.whatsapp_configured,
-        "whatsapp_provider": "Ikris chatbot (n8n)" if s.use_ikris_chatbot else ("Cunnekt" if s.cunnekt_api_key else None),
+        "whatsapp_provider": s.whatsapp_provider_name if s.whatsapp_configured else None,
         "email": not s.missing_email_config,
         "email_missing": s.missing_email_config,
         "kegg": kegg_service.enabled(),

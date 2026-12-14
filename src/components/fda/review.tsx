@@ -14,6 +14,7 @@ import { api } from "@/lib/api";
 import { useRegulator } from "@/lib/regulator";
 import { CHANNEL_LABEL, MESSAGE_STATUS_TONE, type CampaignDetail, type GeneratedMessage } from "@/lib/fda";
 import { cn, formatDateTime } from "@/lib/utils";
+import { useWaProvider } from "@/lib/wa-provider";
 
 const STATUS_LABEL: Record<string, string> = {
   DRAFT: "Ready to approve", NEEDS_REVIEW: "Needs review", APPROVED: "Approved", REJECTED: "Rejected", SENT: "Sent", FAILED: "Failed",
@@ -48,9 +49,9 @@ export async function generateAll(id: string, onProgress: (done: number, pending
 export function providerHint(error?: string | null): string | null {
   if (!error) return null;
   if (/message window|24|re-?engagement|outside/i.test(error)) {
-    return "WhatsApp only allows free-text messages within 24 hours of the doctor's last message. Use a template approved in Cunnekt (Templates tab → Cunnekt template name, status Approved) to reach doctors any time.";
+    return "WhatsApp only allows free-text messages within 24 hours of the doctor's last message. Use an approved WhatsApp template (Templates tab → WhatsApp template name, status Approved) to reach doctors any time.";
   }
-  if (/template/i.test(error)) return "Check that the Cunnekt template name, language and number of variables match the template approved in Cunnekt.";
+  if (/template/i.test(error)) return "Check that the WhatsApp template name, language and number of variables match the template approved by Meta.";
   return null;
 }
 
@@ -65,6 +66,7 @@ export function deliveryLabel(m: GeneratedMessage): { text: string; tone: "green
 }
 
 export function CampaignReview({ id, single }: { id: string; single?: boolean }) {
+  const waName = useWaProvider();
   const R = useRegulator();
   const qc = useQueryClient();
   const { data, isLoading, error, refetch } = useCampaign(id);
@@ -200,7 +202,7 @@ export function CampaignReview({ id, single }: { id: string; single?: boolean })
         onApprove={(mid, action) => approve.mutate({ ids: [mid], action })} />}
 
       <Dialog open={confirm} onOpenChange={setConfirm} title="Send approved messages?"
-        description="Messages go out through Cunnekt (WhatsApp) and email exactly as approved. This cannot be undone."
+        description={`Messages go out through ${waName} (WhatsApp) and email exactly as approved. This cannot be undone.`}
         footer={<><Button variant="outline" onClick={() => setConfirm(false)}>Cancel</Button><Button onClick={runSend}>Confirm Send</Button></>}>
         <SendSummary id={id} />
       </Dialog>

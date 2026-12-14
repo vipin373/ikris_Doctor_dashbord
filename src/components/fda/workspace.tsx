@@ -40,7 +40,7 @@ function WorkspaceInner({ regulator }: { regulator: RegulatorCode }) {
 
   const missing = config.data
     ? [
-        !config.data.cunnekt && "WhatsApp (CUNNEKT_API_KEY or the Ikris chatbot)",
+        !config.data.cunnekt && "WhatsApp (Cunnekt or the Ikris chatbot)",
         !config.data.email && `Email (${config.data.email_missing.join(", ")})`,
         !config.data.openrouter && "AI drafting (OPENROUTER_API_KEY)",
       ].filter(Boolean)

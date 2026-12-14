@@ -16,6 +16,7 @@ import { Dialog, EmptyState, PageHeader, Pagination, Skeleton } from "@/componen
 import { api } from "@/lib/api";
 import type { Facets } from "@/lib/types";
 import { cn, formatDateTime, number } from "@/lib/utils";
+import { useWaProvider } from "@/lib/wa-provider";
 
 type Channel = "EMAIL" | "WHATSAPP";
 interface Reply {
@@ -25,6 +26,7 @@ interface Reply {
 }
 
 export default function InboxPage() {
+  const waName = useWaProvider();
   const { me } = useAuth();
   const qc = useQueryClient();
   const [channel, setChannel] = React.useState<Channel>("EMAIL");
@@ -56,7 +58,7 @@ export default function InboxPage() {
   return (
     <div>
       <PageHeader breadcrumb={<Link href="/npp" className="hover:underline">NPP</Link>} title="Doctor Communication & Replies"
-        description="Every email and WhatsApp reply matched to its doctor. Email replies come from the MSL sheet's Email Reply column; WhatsApp replies arrive from Cunnekt."
+        description={`Every email and WhatsApp reply matched to its doctor. Email replies come from the MSL sheet's Email Reply column; WhatsApp replies arrive from ${waName}.`}
         actions={unreadOnPage(items) > 0 && <Button variant="outline" onClick={() => mark.mutate({ ids: items.filter((i) => !i.read_at).map((i) => i.id), read: true })}>
           <MailOpen className="h-4 w-4" /> Mark page as read</Button>} />
 
@@ -94,7 +96,7 @@ export default function InboxPage() {
           <Input type="date" className="w-auto" value={f.date_to} onChange={(e) => set("date_to", e.target.value)} aria-label="To date" />
         </div>
         {isLoading ? <div className="p-4"><Skeleton className="h-40" /></div> : items.length === 0 ? (
-          <EmptyState icon={Inbox} title="No replies here" description={channel === "WHATSAPP" ? "WhatsApp replies appear once Cunnekt sends them to the dashboard webhook." : "Email replies appear when the sheet's Email Reply column is filled and synced."} />
+          <EmptyState icon={Inbox} title="No replies here" description={channel === "WHATSAPP" ? `WhatsApp replies appear once ${waName} sends them to the dashboard webhook.` : "Email replies appear when the sheet's Email Reply column is filled and synced."} />
         ) : (
           <ul className="divide-y divide-line/70">
             {items.map((r) => (

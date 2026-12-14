@@ -137,6 +137,7 @@ export interface FdaConfig {
   openrouter: boolean;
   openrouter_model: string | null;
   cunnekt: boolean;
+  whatsapp_provider?: string | null;
   email: boolean;
   email_missing: string[];
   kegg: boolean;

@@ -9,6 +9,7 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { Dialog, Skeleton } from "@/components/ui/misc";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
+import { useWaProvider } from "@/lib/wa-provider";
 
 interface Settings { schedule: "daily" | "weekly" | "manual"; sender: { name: string; phone: string; email: string }; tokens: Record<string, string> }
 
@@ -23,6 +24,7 @@ export function FdaSettingsDialog({ onClose }: { onClose: () => void }) {
     onSuccess: () => { toast.success("FDA settings saved"); qc.invalidateQueries({ queryKey: ["fda-settings"] }); onClose(); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Save failed"),
   });
+  const waName = useWaProvider();
   const testWa = useMutation({
     mutationFn: () => api.post<{ ok: boolean; approved?: { name: string; language: string; category: string }[]; error?: string }>("/whatsapp/test", {}),
     onSuccess: (r) => r.ok ? toast.success(`Chatbot WhatsApp connected · ${r.approved?.length ?? 0} approved templates: ${(r.approved ?? []).map((t) => t.name).slice(0, 8).join(", ")}`, { duration: 12000 })
@@ -65,9 +67,12 @@ export function FdaSettingsDialog({ onClose }: { onClose: () => void }) {
           <section className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Connections</p>
             <div className="flex flex-wrap items-center gap-2">
+              {waName !== "Cunnekt" && <span className="text-[11px] text-ink-soft">WhatsApp goes through the <b className="text-ink">{waName}</b>; replies arrive through its callback.</span>}
               <Button size="sm" variant="outline" disabled={testWa.isPending} onClick={() => testWa.mutate()}><KeyRound className="h-3.5 w-3.5" /> {testWa.isPending ? "Checking…" : "Check WhatsApp (chatbot) connection"}</Button>
               <Button size="sm" variant="outline" disabled={testEmail.isPending} onClick={() => testEmail.mutate()}><Mail className="h-3.5 w-3.5" /> {testEmail.isPending ? "Sending…" : "Send test email to me"}</Button>
-              <Button size="sm" variant="outline" disabled={token.isPending} onClick={() => token.mutate("webhook")}><KeyRound className="h-3.5 w-3.5" /> {data?.tokens?.webhook_token ? "New" : "Create"} Cunnekt webhook URL</Button>
+              {waName === "Cunnekt" && (
+                <Button size="sm" variant="outline" disabled={token.isPending} onClick={() => token.mutate("webhook")}><KeyRound className="h-3.5 w-3.5" /> {data?.tokens?.webhook_token ? "New" : "Create"} Cunnekt webhook URL</Button>
+              )}
               <span className="text-xs text-ink-soft">{data?.tokens?.webhook_token ? `Last created ${formatDateTime(data.tokens.webhook_token)}` : "Needed for Delivered / Read statuses"}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">

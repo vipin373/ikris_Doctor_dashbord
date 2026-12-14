@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { useRegulator } from "@/lib/regulator";
 import { MESSAGE_STATUS_TONE } from "@/lib/fda";
 import { formatDateTime, number } from "@/lib/utils";
+import { useWaProvider } from "@/lib/wa-provider";
 
 interface Log {
   id: number; channel: "WHATSAPP" | "EMAIL"; recipient: string; subject: string | null; message_text: string; status: string; error: string | null;
@@ -19,6 +20,7 @@ interface Log {
 }
 
 export function SentMessages() {
+  const waName = useWaProvider();
   const R = useRegulator();
   const [status, setStatus] = React.useState("");
   const [channel, setChannel] = React.useState("");
@@ -38,7 +40,7 @@ export function SentMessages() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
         <StatCard label="Messages (30 days)" value={number(stats.data?.total)} />
         <StatCard label="WhatsApp sent" value={number(sum(wa, ["SENT", "DELIVERED", "READ"]))} tone="green" />
-        <StatCard label="WhatsApp delivered" value={number(sum(wa, ["DELIVERED", "READ"]))} tone="green" hint="From Cunnekt delivery receipts" />
+        <StatCard label="WhatsApp delivered" value={number(sum(wa, ["DELIVERED", "READ"]))} tone="green" hint={`From ${waName} delivery receipts`} />
         <StatCard label="WhatsApp read" value={number(wa.READ)} tone="sky" />
         <StatCard label="Emails sent" value={number(sum(em, ["SENT"]))} tone="green" hint="Accepted by the mail server" />
         <StatCard label="Failed" value={number((wa.FAILED ?? 0) + (em.FAILED ?? 0))} tone="red" />

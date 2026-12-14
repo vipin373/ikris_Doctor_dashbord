@@ -60,6 +60,10 @@ class Settings:
         return self.whatsapp_provider == "ikris_chatbot" and bool(self.ikris_wa_api_url and self.ikris_wa_secret)
 
     @property
+    def whatsapp_provider_name(self) -> str:
+        return "Ikris chatbot" if self.use_ikris_chatbot else "Cunnekt"
+
+    @property
     def whatsapp_configured(self) -> bool:
         return self.use_ikris_chatbot or bool(self.cunnekt_api_key)
 

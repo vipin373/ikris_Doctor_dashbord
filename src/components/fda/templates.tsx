@@ -16,6 +16,7 @@ import { AREA_LABEL, CHANNEL_LABEL, TEMPLATE_TYPES, type FdaConfig, type FdaDoct
 import { cn, formatDateTime } from "@/lib/utils";
 import { AreaBadge } from "./drugs";
 import { VariableChips } from "./variables";
+import { useWaProvider } from "@/lib/wa-provider";
 
 const STATUS_TONE = { ACTIVE: "green", INACTIVE: "neutral", DRAFT: "amber" } as const;
 const WA_TONE = { APPROVED: "green", PENDING: "amber", REJECTED: "red", NOT_SUBMITTED: "neutral" } as const;
@@ -119,6 +120,7 @@ function IconBtn({ label, onClick, children }: { label: string; onClick: () => v
 }
 
 function TemplateEditor({ initial, config, onClose }: { initial: Partial<MessageTemplate>; config?: FdaConfig; onClose: (saved?: boolean) => void }) {
+  const waName = useWaProvider();
   const { me } = useAuth();
   const R = useRegulator();
   const [t, setT] = React.useState<Partial<MessageTemplate>>(initial);
@@ -166,11 +168,11 @@ function TemplateEditor({ initial, config, onClose }: { initial: Partial<Message
           value={focus === "subject" ? t.subject ?? "" : t.body ?? ""} onChange={(v) => set(focus === "subject" ? { subject: v } : { body: v })} />
         {wa && (
           <div className="space-y-2 rounded-md border border-line p-3">
-            <p className="text-xs font-semibold text-ink">WhatsApp Business template (Cunnekt)</p>
-            <p className="text-[11px] text-ink-soft">To message doctors who have not written to you in the last 24 hours, WhatsApp requires a template approved in Cunnekt. Enter its name and the variable that fills each {"{{1}}, {{2}}…"} placeholder. Mark it approved only once Cunnekt shows it approved.</p>
+            <p className="text-xs font-semibold text-ink">WhatsApp Business template ({waName})</p>
+            <p className="text-[11px] text-ink-soft">To message doctors who have not written to you in the last 24 hours, WhatsApp requires a template approved in {waName}. Enter its name and the variable that fills each {"{{1}}, {{2}}…"} placeholder. Mark it approved only once {waName} shows it approved.</p>
             <div className="grid grid-cols-2 gap-3">
-              <div><Label>Cunnekt template name</Label><Input value={t.whatsapp_template_name ?? ""} onChange={(e) => set({ whatsapp_template_name: e.target.value })} placeholder="fda_drug_update" /></div>
-              <div><Label>Approval status (as shown in Cunnekt)</Label><Select value={t.whatsapp_approval_status} onChange={(e) => set({ whatsapp_approval_status: e.target.value as MessageTemplate["whatsapp_approval_status"] })}>
+              <div><Label>{waName} template name</Label><Input value={t.whatsapp_template_name ?? ""} onChange={(e) => set({ whatsapp_template_name: e.target.value })} placeholder="fda_drug_update" /></div>
+              <div><Label>Approval status (as shown in {waName})</Label><Select value={t.whatsapp_approval_status} onChange={(e) => set({ whatsapp_approval_status: e.target.value as MessageTemplate["whatsapp_approval_status"] })}>
                 <option value="NOT_SUBMITTED">Not submitted</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></Select></div>
               <div className="col-span-2">
                 <Label>Variables for {"{{1}}, {{2}}, …"} in order (comma separated)</Label>
