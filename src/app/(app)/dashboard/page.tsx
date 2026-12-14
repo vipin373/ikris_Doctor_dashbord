@@ -182,6 +182,8 @@ export default function DashboardPage() {
             </div>
           )}
 
+          <TemplateCards />
+
           <div>
             <h2 className="mb-2.5 text-base font-bold text-ink">Doctors</h2>
             <div className={cn("stagger grid grid-cols-2 gap-4",
@@ -340,4 +342,24 @@ function LocationChart({ cities, states }: { cities: { city: string; count: numb
 function deptSplit(by: Record<string, { valid_email: number; whatsapp: number }>, key: "valid_email" | "whatsapp"): string {
   const parts = Object.entries(by).map(([d, v]) => `${d === "NPP" ? "NPP" : d === "RARE_DISEASES" ? "Rare" : d} ${number(v[key])}`);
   return parts.length > 1 ? parts.join(" · ") : "";
+}
+
+interface TemplateStat { label: string; department: string; source: string; sent: number; remaining_valid: number }
+
+/** 1st / 20th email (NPP send log) and Email Template 1 / 3 / Triokris (Rare sheet columns). */
+function TemplateCards() {
+  const { data } = useQuery({ queryKey: ["dashboard-templates"], queryFn: () => api.get<{ templates: TemplateStat[] }>("/dashboard/templates"), staleTime: 120_000 });
+  const items = data?.templates ?? [];
+  if (!items.length) return null;
+  return (
+    <div className="mb-4">
+      <h2 className="mb-2.5 text-base font-bold text-ink">Email templates · doctors sent</h2>
+      <div className={cn("stagger grid grid-cols-2 gap-4", items.length >= 5 ? "lg:grid-cols-5" : items.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+        {items.map((t) => (
+          <StatCard key={t.label} label={t.label} value={number(t.sent)} icon={Send} tone={t.department === "NPP" ? "brand" : "violet"}
+            hint={`${number(t.remaining_valid)} valid email IDs not sent yet · ${t.department === "NPP" ? "NPP" : "Rare"}, from the ${t.source.toLowerCase()}`} />
+        ))}
+      </div>
+    </div>
+  );
 }

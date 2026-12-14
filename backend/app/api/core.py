@@ -74,6 +74,53 @@ async def _contact_counts(db) -> dict:
     return out
 
 
+SENT_STATUSES = {"sent", "delivered", "opened", "clicked", "read", "replied", "auto-reply"}
+# (label, department, source, key): "event" = communication log event_type, "sheet" = sheet column marked "Sent"
+TEMPLATES = [
+    ("1st Email", "NPP", "event", "1st Mail"),
+    ("20th Email", "NPP", "event", "20th Mail"),
+    ("Email Template 1", "RARE_DISEASES", "sheet", "Email Template 1"),
+    ("Email Template 3", "RARE_DISEASES", "sheet", "Email Template 3"),
+    ("Triokris Template", "RARE_DISEASES", "sheet", "Triokris Template"),
+]
+
+
+def valid_email(d: dict) -> bool:
+    """A usable email: present after normalisation and not marked Invalid in the sheet's Error column."""
+    return bool(d.get("email_norm")) and "invalid" not in str((d.get("extra") or {}).get("Error") or "").lower()
+
+
+def template_coverage(doctors: list[dict], events: list[dict], departments: list[str]) -> dict:
+    sent_by_event: dict[str, set[str]] = {}
+    for e in events:
+        if e.get("direction") == "OUTBOUND" and e.get("channel") == "EMAIL" and (e.get("status") or "").lower() in SENT_STATUSES:
+            sent_by_event.setdefault(e.get("event_type") or "", set()).add(e["doctor_id"])
+    templates = []
+    for label, dept, source, key in TEMPLATES:
+        if dept not in departments:
+            continue
+        pool = [d for d in doctors if d["department"] == dept]
+        if source == "event":
+            ids = sent_by_event.get(key, set())
+            sent = {d["id"] for d in pool if d["id"] in ids}
+        else:
+            sent = {d["id"] for d in pool if str((d.get("extra") or {}).get(key) or "").strip().lower() == "sent"}
+        remaining = sum(1 for d in pool if valid_email(d) and d["id"] not in sent)
+        templates.append({"label": label, "department": dept, "source": "Send log" if source == "event" else "Sheet column",
+                          "sent": len(sent), "remaining_valid": remaining})
+    return {"templates": templates}
+
+
+@router.get("/dashboard/templates")
+async def dashboard_templates(user: CurrentUser = Depends(get_current_user)):
+    db = user.db()
+    doctors = await db.select_all("doctors", [("select", "id,department,email_norm,whatsapp_number,extra"), ("order", "id.asc")])
+    events = await db.select_all("communication_events", [
+        ("select", "doctor_id,channel,direction,event_type,status"), ("channel", "eq.EMAIL"), ("direction", "eq.OUTBOUND"),
+        ("order", "id.asc")])
+    return template_coverage(doctors, events, user.departments)
+
+
 # --------------------------------------------------------------------------- patient feedback
 
 FEEDBACK_COLUMNS = (
