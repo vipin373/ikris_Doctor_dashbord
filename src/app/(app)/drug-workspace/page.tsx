@@ -122,6 +122,7 @@ export default function DrugWorkspacePage() {
   const [waEdit, setWaEdit] = React.useState<string | null>(null);
   const [subjEdit, setSubjEdit] = React.useState<string | null>(null);
   const [dueOnly, setDueOnly] = React.useState(false);
+  const [audience, setAudience] = React.useState<"SCHEDULED" | "ONCOLOGY" | "HEMATOLOGY" | "RARE_DISEASE">("SCHEDULED");
   const [confirm, setConfirm] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [campaignId, setCampaignId] = React.useState<string | null>(null);
@@ -148,7 +149,13 @@ export default function DrugWorkspacePage() {
     if (!r) return [];
     return r.items.filter((x) => x.status === "PENDING" && x.channels.includes(tab) && (!dueOnly || x.due_date <= r.today));
   }, [reminders.data, tab, dueOnly]);
-  const doctorIds = [...new Set(recipients.map((r) => r.doctor_id))];
+  const aud = useQuery({
+    queryKey: ["fda-audience", audience, tab],
+    enabled: audience !== "SCHEDULED",
+    queryFn: () => api.get<{ doctor_ids: string[]; ready: number; no_contact: number; not_eligible: number; total: number }>("/fda/audience", { area: audience, channel: tab }),
+  });
+  const doctorIds = audience === "SCHEDULED" ? [...new Set(recipients.map((r) => r.doctor_id))] : aud.data?.doctor_ids ?? [];
+  const audienceLabel = { SCHEDULED: "scheduled", ONCOLOGY: "Oncology", HEMATOLOGY: "Hematology", RARE_DISEASE: "Rare Disease" }[audience];
 
   const run = async (fn: () => Promise<FdaDrug[]>, label: string, emptyNote: string) => {
     setLoading(true); setNote(null); setHeading(label);
@@ -197,7 +204,9 @@ export default function DrugWorkspacePage() {
       setBusy("Preparing messages for review…");
       const manual = autoMode && auto ? (tab === "EMAIL" ? { subject: subjEdit ?? auto.subject, body: auto.html } : { body: waEdit ?? auto.wa }) : undefined;
       await generateAll(res.campaign.id, (made, pending) => setBusy(`Preparing messages… ${made}/${pending}`), manual);
-      await api.post("/scheduler/reminders/link-campaign", { reminder_ids: recipients.map((r) => r.id), campaign_id: res.campaign.id });
+      if (audience === "SCHEDULED") {
+        await api.post("/scheduler/reminders/link-campaign", { reminder_ids: recipients.map((r) => r.id), campaign_id: res.campaign.id });
+      }
       qc.invalidateQueries({ queryKey: ["sched-reminders"] });
       toast.info(`${res.counts.pending} message(s) ready for review${res.counts.skipped ? `; ${res.counts.skipped} skipped (reasons in review)` : ""}. Nothing has been sent yet.`);
       setConfirm(false); setCampaignId(res.campaign.id);
@@ -227,7 +236,7 @@ export default function DrugWorkspacePage() {
         actions={<>
           <Button variant="outline" onClick={latest}><Sparkles className="h-4 w-4 text-[#e2c97e]" /> Latest Approvals</Button>
           <Button className="!bg-[#00c896] hover:!bg-[#00b386]" disabled={!drug || !ready || !doctorIds.length} onClick={() => setConfirm(true)}>
-            <Send className="h-4 w-4" /> Send to Scheduled
+            <Send className="h-4 w-4" /> {audience === "SCHEDULED" ? "Send to Scheduled" : `Send to all ${audienceLabel}`}
           </Button>
         </>}
       />
@@ -349,9 +358,25 @@ export default function DrugWorkspacePage() {
             {drug && auto ? <ListenBar key={drug.id + auto.listen.length} text={auto.listen} title={`Audio summary for ${group ? displayName(group) : title(drug)}`} />
               : <p className="rounded-lg border border-line bg-cream px-3 py-2.5 text-[11px] text-ink-soft">Audio is ready when a drug is selected.</p>}
 
+            <div>
+              <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-ink-soft">Send to</div>
+              <div className="flex flex-wrap gap-1.5">
+                {([["SCHEDULED", "Scheduled"], ["ONCOLOGY", "All Oncology"], ["HEMATOLOGY", "All Hematology"], ["RARE_DISEASE", "All Rare Disease"]] as const).map(([k, l]) => (
+                  <Chip key={k} on={audience === k} onClick={() => setAudience(k)} className="h-6 px-2.5 text-[10.5px]">{l}</Chip>
+                ))}
+              </div>
+            </div>
             <div className="flex items-center justify-between text-[11px] text-ink-soft">
-              <span>{reminders.isLoading ? "Loading scheduled doctors…" : `${doctorIds.length} scheduled doctor(s) for ${tab === "WHATSAPP" ? "WhatsApp" : "Email"}`}</span>
-              <label className="flex items-center gap-1.5"><input type="checkbox" checked={dueOnly} onChange={(e) => setDueOnly(e.target.checked)} /> Due now only</label>
+              {audience === "SCHEDULED" ? (<>
+                <span>{reminders.isLoading ? "Loading scheduled doctors…" : `${doctorIds.length} scheduled doctor(s) for ${tab === "WHATSAPP" ? "WhatsApp" : "Email"}`}</span>
+                <label className="flex items-center gap-1.5"><input type="checkbox" checked={dueOnly} onChange={(e) => setDueOnly(e.target.checked)} /> Due now only</label>
+              </>) : (
+                <span>{aud.isLoading ? `Finding ${audienceLabel} doctors…` : aud.data
+                  ? `${aud.data.ready} ${audienceLabel} doctor(s) ready on ${tab === "WHATSAPP" ? "WhatsApp" : "Email"}` +
+                    (aud.data.no_contact ? ` · ${aud.data.no_contact} without ${tab === "WHATSAPP" ? "WhatsApp number" : "valid email"}` : "") +
+                    (aud.data.not_eligible ? ` · ${aud.data.not_eligible} contacted too recently` : "")
+                  : ""}</span>
+              )}
             </div>
             <Button className="w-full !bg-[#00c896] hover:!bg-[#00b386]" disabled={!drug || !ready || !doctorIds.length} onClick={() => setConfirm(true)}>
               <Send className="h-4 w-4" /> Send to {doctorIds.length} Doctors
@@ -362,13 +387,13 @@ export default function DrugWorkspacePage() {
       </div>
 
       <Dialog open={confirm} onOpenChange={(o) => !busy && setConfirm(o)} title="Prepare messages for review"
-        description={drug ? `${title(drug)} · ${regCode} · ${tab === "WHATSAPP" ? "WhatsApp" : "Email"} · ${doctorIds.length} scheduled doctor(s)` : ""}
+        description={drug ? `${title(drug)} · ${regCode} · ${tab === "WHATSAPP" ? "WhatsApp" : "Email"} · ${doctorIds.length} ${audienceLabel} doctor(s)` : ""}
         footer={<>
           <Button variant="outline" disabled={!!busy} onClick={() => setConfirm(false)}>Cancel</Button>
           <Button disabled={!!busy || !ready} onClick={send}>{busy ? <><Loader2 className="h-4 w-4 animate-spin" /> {busy}</> : <>Create & review</>}</Button>
         </>}>
         <p className="text-[12.5px] leading-relaxed text-ink-muted">
-          This creates one message per doctor from the {autoMode ? "auto template shown in the preview" : "selected template"} and opens the review screen. <b className="text-ink">Nothing is sent until you approve and press Send there.</b> The scheduled reminders move to “In campaign”.
+          This creates one message per doctor from the {autoMode ? "auto template shown in the preview" : "selected template"} and opens the review screen. <b className="text-ink">Nothing is sent until you approve and press Send there.</b> {audience === "SCHEDULED" ? "The scheduled reminders move to “In campaign”." : "Doctors whose specialty does not match this drug, or who were contacted too recently, are skipped and listed in the review."}
         </p>
         {!ready && <p className="mt-2 text-[12px] text-[#f8c063]">Choose a template in the message preview first.</p>}
       </Dialog>

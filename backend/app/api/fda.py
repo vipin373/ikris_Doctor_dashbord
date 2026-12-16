@@ -463,6 +463,37 @@ async def fda_doctors(
     return {"items": rows, "total": total or 0, "page": page, "page_size": page_size}
 
 
+@router.get("/api/fda/audience")
+async def fda_audience(
+    area: Literal["ONCOLOGY", "HEMATOLOGY", "RARE_DISEASE"],
+    channel: Literal["WHATSAPP", "EMAIL"] = "WHATSAPP",
+    user: CurrentUser = Depends(get_current_user),
+):
+    """All doctors the signed-in user can see whose specialty matches the area (same rule as drug matching),
+    split into who can be messaged on the channel now and who is skipped (no contact / contacted too recently)."""
+    rows = await user.db().select_all("doctors", [("select", FDA_DOCTOR_COLUMNS + ",email_norm,extra"),
+                                                  ("department", f"in.({','.join(user.departments)})"),
+                                                  ("order", "doctor_name.asc")])
+    ready: list[str] = []
+    no_contact = not_eligible = 0
+    for d in rows:
+        if area not in doctor_areas(d):
+            continue
+        if channel == "WHATSAPP":
+            has = bool(d.get("whatsapp_number") or d.get("contact_number"))
+        else:
+            has = bool(d.get("email_norm")) and "invalid" not in str((d.get("extra") or {}).get("Error") or "").lower()
+        ok, _ = eligibility(d)
+        if not has:
+            no_contact += 1
+        elif not ok:
+            not_eligible += 1
+        else:
+            ready.append(d["id"])
+    return {"area": area, "channel": channel, "doctor_ids": ready, "ready": len(ready),
+            "no_contact": no_contact, "not_eligible": not_eligible, "total": len(ready) + no_contact + not_eligible}
+
+
 @router.get("/api/fda/doctors/{doctor_id}/recommendations")
 async def doctor_recommendations(doctor_id: str, q: str | None = None, regulator: str = Query("FDA", pattern=REGULATOR_PATTERN),
                                  user: CurrentUser = Depends(get_current_user)):
