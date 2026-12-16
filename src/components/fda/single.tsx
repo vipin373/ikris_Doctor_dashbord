@@ -28,13 +28,40 @@ export function SingleMessage({ config }: { config?: FdaConfig }) {
   const [manualSubject, setManualSubject] = React.useState("");
   const [manualBody, setManualBody] = React.useState("");
   const [campaignId, setCampaignId] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const [busy, setBusy] = React.useState<string | false>(false);
+  const [group, setGroup] = React.useState<{ area: Area; total: number } | null>(null);
 
-  const reset = () => { setCampaignId(null); setDrug(null); setDoctor(null); setManualBody(""); setManualSubject(""); };
+  const reset = () => { setCampaignId(null); setDrug(null); setDoctor(null); setGroup(null); setManualBody(""); setManualSubject(""); };
+
+  /** One drug to every doctor of a specialty: a bulk campaign, still previewed and approved before sending. */
+  const generateGroup = async () => {
+    if (!group || !drug) return;
+    setBusy("Finding doctors…");
+    try {
+      const channels: ("WHATSAPP" | "EMAIL")[] = channel === "BOTH" ? ["WHATSAPP", "EMAIL"] : [channel as "WHATSAPP" | "EMAIL"];
+      const lists = await Promise.all(channels.map((c) => api.get<{ doctor_ids: string[] }>("/fda/audience", { area: group.area, channel: c })));
+      const ids = [...new Set(lists.flatMap((l) => l.doctor_ids))];
+      if (!ids.length) { toast.error(`No ${AREA_LABEL[group.area]} doctor can be reached on ${CHANNEL_LABEL[channel]}.`); return; }
+      setBusy("Creating the campaign…");
+      const res = await api.post<{ campaign: { id: string }; counts: { pending: number; skipped: number } }>("/campaigns", {
+        name: `All ${AREA_LABEL[group.area]} · ${drug.drug_name}`.slice(0, 200), mode: "BULK", objective: objective || null,
+        channel, message_method: method, drug_mode: "MANUAL", drug_id: drug.id, template_id: method === "TEMPLATE" ? templateId : null,
+        doctor_ids: ids.slice(0, 5000), regulator: R.code, auto_template: method === "MANUAL",
+      });
+      await generateAll(res.campaign.id, (made, pending) => setBusy(`Preparing messages… ${made}/${pending}`),
+        method === "MANUAL" ? { subject: manualSubject, body: manualBody } : undefined);
+      toast.info(`${res.counts.pending} message(s) ready for review${res.counts.skipped ? `; ${res.counts.skipped} doctor(s) skipped (reasons in review)` : ""}. Nothing has been sent yet.`);
+      setCampaignId(res.campaign.id);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not create the messages");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const generate = async () => {
     if (!doctor || !drug) return;
-    setBusy(true);
+    setBusy("Creating preview…");
     try {
       const res = await api.post<{ campaign: { id: string }; counts: { pending: number; skipped: number } }>("/campaigns", {
         name: `Single: ${doctor.doctor_name} · ${drug.drug_name}`.slice(0, 200), mode: "SINGLE", objective: objective || null,
@@ -59,23 +86,35 @@ export function SingleMessage({ config }: { config?: FdaConfig }) {
           <Button variant="outline" size="sm" onClick={() => setCampaignId(null)}><ArrowLeft className="h-3.5 w-3.5" /> Back to the message setup</Button>
           <Button variant="ghost" size="sm" onClick={reset}>New single message</Button>
         </div>
-        <SummaryStrip doctor={doctor} drug={drug} channel={channel} method={method} />
-        <CampaignReview id={campaignId} single />
+        {!group && <SummaryStrip doctor={doctor} drug={drug} channel={channel} method={method} />}
+        <CampaignReview id={campaignId} single={!group} />
       </div>
     );
   }
 
-  const canGenerate = doctor && drug && doctor.eligible && (method !== "TEMPLATE" || templateId) && (method !== "MANUAL" || manualBody.trim())
-    && (method !== "AI" || config?.openrouter);
+  const methodOk = (method !== "TEMPLATE" || templateId) && (method !== "MANUAL" || manualBody.trim()) && (method !== "AI" || config?.openrouter);
+  const canGenerate = group ? !!drug && methodOk : doctor && drug && doctor.eligible && methodOk;
 
   return (
     <div className="grid gap-5 xl:grid-cols-[1fr_1fr]">
       <div className="space-y-5">
-        <Step n={1} title="Select doctor" done={!!doctor}>
-          <DoctorPicker value={doctor} onChange={(d) => { setDoctor(d); setDrug(null); }} />
+        <Step n={1} title={group ? "Doctors" : "Select doctor"} done={!!doctor || !!group}>
+          {group ? (
+            <div className="space-y-3">
+              <div className="rounded-md border border-line bg-slate-50/50 p-3">
+                <p className="text-sm font-semibold text-ink">All {AREA_LABEL[group.area]} doctors</p>
+                <p className="text-[11px] text-ink-soft">{group.total} doctor(s). Those without a {channel === "EMAIL" ? "valid email" : channel === "WHATSAPP" ? "WhatsApp number" : "WhatsApp number or email"}, or contacted too recently, are skipped automatically.</p>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => { setGroup(null); setDrug(null); }}>Change</Button>
+            </div>
+          ) : (
+            <DoctorPicker value={doctor} onChange={(d) => { setDoctor(d); setDrug(null); }}
+              onSelectAll={(area, total) => { setGroup({ area, total }); setDoctor(null); setDrug(null); }} />
+          )}
         </Step>
-        <Step n={2} title={`${R.short} drug`} done={!!drug} disabled={!doctor}>
-          {doctor && <DrugPicker doctor={doctor} value={drug} onChange={setDrug} />}
+        <Step n={2} title={`${R.short} drug`} done={!!drug} disabled={!doctor && !group}>
+          {group ? <AreaDrugPicker area={group.area} value={drug} onChange={setDrug} />
+            : doctor && <DrugPicker doctor={doctor} value={drug} onChange={setDrug} />}
         </Step>
       </div>
       <div className="space-y-5">
@@ -83,7 +122,7 @@ export function SingleMessage({ config }: { config?: FdaConfig }) {
           <div className="grid grid-cols-3 gap-2">
             {(["WHATSAPP", "EMAIL", "BOTH"] as Channel[]).map((c) => (
               <Choice key={c} active={channel === c} onClick={() => { setChannel(c); setTemplateId(""); }}
-                disabled={(c !== "EMAIL" && !doctor?.whatsapp_number && !doctor?.contact_number) || (c !== "WHATSAPP" && !doctor?.email)}>
+                disabled={!group && ((c !== "EMAIL" && !doctor?.whatsapp_number && !doctor?.contact_number) || (c !== "WHATSAPP" && !doctor?.email))}>
                 {c === "EMAIL" ? <Mail className="h-4 w-4" /> : <MessageCircle className="h-4 w-4" />}{CHANNEL_LABEL[c]}
               </Choice>
             ))}
@@ -120,9 +159,9 @@ export function SingleMessage({ config }: { config?: FdaConfig }) {
         </Step>
         <Card>
           <CardBody className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-ink-soft">{!doctor ? "Select a doctor first." : !doctor.eligible ? `Doctor is not eligible until ${fdaDate(doctor.eligible_from)}.` : !drug ? `Choose a ${R.short} drug.` : "You will see a preview before anything is sent."}</p>
-            <Button disabled={!canGenerate || busy} onClick={generate}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {method === "AI" ? "Generate with AI" : "Create preview"}
+            <p className="text-xs text-ink-soft">{busy ? busy : group ? (!drug ? `Choose a ${R.short} drug.` : `One message per ${AREA_LABEL[group.area]} doctor; you review and approve them before anything is sent.`) : !doctor ? "Select a doctor first." : !doctor.eligible ? `Doctor is not eligible until ${fdaDate(doctor.eligible_from)}.` : !drug ? `Choose a ${R.short} drug.` : "You will see a preview before anything is sent."}</p>
+            <Button disabled={!canGenerate || !!busy} onClick={group ? generateGroup : generate}>
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {group ? `Create previews for all ${AREA_LABEL[group.area]}` : method === "AI" ? "Generate with AI" : "Create preview"}
             </Button>
           </CardBody>
         </Card>
@@ -163,16 +202,19 @@ export function Choice({ active, onClick, disabled, children }: { active: boolea
   );
 }
 
-function DoctorPicker({ value, onChange }: { value: FdaDoctor | null; onChange: (d: FdaDoctor | null) => void }) {
+type Area = "ONCOLOGY" | "HEMATOLOGY" | "RARE_DISEASE";
+
+function DoctorPicker({ value, onChange, onSelectAll }: { value: FdaDoctor | null; onChange: (d: FdaDoctor | null) => void; onSelectAll?: (area: Area, total: number) => void }) {
   const [q, setQ] = React.useState("");
   const [dq, setDq] = React.useState("");
   const [audience, setAudience] = React.useState("all");
+  const [area, setArea] = React.useState<"" | Area>("");
   const [page, setPage] = React.useState(1);
   const [edit, setEdit] = React.useState<FdaDoctor | null>(null);
   React.useEffect(() => { const t = setTimeout(() => { setDq(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
   const { data, isLoading } = useQuery({
-    queryKey: ["fda-doctors", dq, audience, page],
-    queryFn: () => api.get<{ items: FdaDoctor[]; total: number }>("/fda/doctors", { q: dq, audience, page, page_size: 8 }),
+    queryKey: ["fda-doctors", dq, audience, area, page],
+    queryFn: () => api.get<{ items: FdaDoctor[]; total: number }>("/fda/doctors", { q: dq, audience, area: area || undefined, page, page_size: 8 }),
   });
 
   if (value) {
@@ -194,10 +236,19 @@ function DoctorPicker({ value, onChange }: { value: FdaDoctor | null; onChange: 
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, hospital, specialty, department, city, state…" className="pl-8" />
         </div>
+        <Select value={area} onChange={(e) => { setArea(e.target.value as "" | Area); setPage(1); }} className="w-auto" aria-label="Specialty">
+          <option value="">All specialties</option><option value="ONCOLOGY">Oncology</option><option value="HEMATOLOGY">Hematology</option><option value="RARE_DISEASE">Rare Disease</option>
+        </Select>
         <Select value={audience} onChange={(e) => { setAudience(e.target.value); setPage(1); }} className="w-auto" aria-label="Filter">
           <option value="all">All</option><option value="must_see">Must See</option><option value="regular">Regular</option><option value="new">New Doctors</option>
         </Select>
       </div>
+      {area && onSelectAll && data && data.total > 0 && !dq && audience === "all" && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-brand-200 bg-brand-50 px-3 py-2">
+          <span className="text-xs text-ink"><b>{data.total}</b> {AREA_LABEL[area]} doctor(s)</span>
+          <Button size="sm" onClick={() => onSelectAll(area, data.total)}><Check className="h-3.5 w-3.5" /> Select all {data.total} {AREA_LABEL[area]}</Button>
+        </div>
+      )}
       {isLoading ? <Skeleton className="h-40" /> : !data?.items.length ? <EmptyState title="No doctors found" /> : (
         <div className="divide-y divide-line rounded-md border border-line">
           {data.items.map((d) => (
@@ -315,6 +366,40 @@ function DrugPicker({ doctor, value, onChange }: { doctor: FdaDoctor; value: Fda
         </div>
       )}
       {value && <p className="text-xs text-ink-muted">Selected: <b>{value.drug_name}</b> · {AREA_LABEL[value.department ?? ""] ?? ""}</p>}
+    </div>
+  );
+}
+
+function AreaDrugPicker({ area, value, onChange }: { area: Area; value: FdaDrug | null; onChange: (d: FdaDrug) => void }) {
+  const R = useRegulator();
+  const [q, setQ] = React.useState("");
+  const [dq, setDq] = React.useState("");
+  React.useEffect(() => { const t = setTimeout(() => setDq(q), 300); return () => clearTimeout(t); }, [q]);
+  const drugs = useQuery({
+    queryKey: ["fda-area-drugs", R.code, area, dq],
+    queryFn: () => api.get<{ items: FdaDrug[] }>("/fda/drugs", { q: dq || undefined, area, sendable: true, page_size: 30, regulator: R.code }),
+  });
+  const items = drugs.data?.items ?? [];
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-ink-soft">{R.short} drugs classified as <b>{AREA_LABEL[area]}</b> and not approved in India (same rule as single-doctor recommendations).</p>
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Filter ${AREA_LABEL[area]} drugs…`} />
+      {drugs.isLoading ? <Skeleton className="h-32" /> : !items.length ? <EmptyState title={`No sendable ${R.short} ${AREA_LABEL[area]} drugs`} /> : (
+        <div className="max-h-80 divide-y divide-line overflow-y-auto rounded-md border border-line">
+          {items.map((d) => (
+            <button key={d.id} onClick={() => onChange(d)} className={cn("flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-slate-50", value?.id === d.id && "bg-brand-50/60")}>
+              <span className={cn("mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border", value?.id === d.id ? "border-brand-700 bg-brand-700 text-white" : "border-line")}>
+                {value?.id === d.id && <Check className="h-3 w-3" />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-ink">{d.drug_name} <span className="font-normal text-ink-soft">({d.active_ingredient || d.generic_name})</span></p>
+                <p className="text-[11px] text-ink-soft">{d.fda_status} · approved {fdaDate(d.approval_date)} · {d.manufacturer}</p>
+              </div>
+              <div className="flex flex-wrap justify-end gap-1">{d.therapeutic_areas.map((a) => <AreaBadge key={a} value={a} />)}</div>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

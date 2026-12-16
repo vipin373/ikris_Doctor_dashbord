@@ -438,6 +438,7 @@ FDA_DOCTOR_COLUMNS = (
 async def fda_doctors(
     q: str | None = None,
     audience: Literal["all", "must_see", "regular", "new"] = "all",
+    area: Literal["ONCOLOGY", "HEMATOLOGY", "RARE_DISEASE"] | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     user: CurrentUser = Depends(get_current_user),
@@ -455,7 +456,13 @@ async def fda_doctors(
     elif audience == "new":
         since = datetime.now(timezone.utc).timestamp() - 30 * 86400
         p.append(("created_at", f"gte.{datetime.fromtimestamp(since, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}"))
-    rows, total = await user.db().select("doctors", p, count=True, offset=(page - 1) * page_size, limit=page_size)
+    if area:
+        # Specialty area is worked out from department / sub-department / specialty (same rule as drug matching).
+        everyone = [d for d in await user.db().select_all("doctors", p) if area in doctor_areas(d)]
+        total = len(everyone)
+        rows = everyone[(page - 1) * page_size: page * page_size]
+    else:
+        rows, total = await user.db().select("doctors", p, count=True, offset=(page - 1) * page_size, limit=page_size)
     for d in rows:
         areas = doctor_areas(d)
         ok, until = eligibility(d)
