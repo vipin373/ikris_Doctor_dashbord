@@ -425,6 +425,8 @@ async def send_one(db, user: CurrentUser, message_id: str) -> dict[str, Any]:
             "sent_at": now_iso()})
         await db.rpc("fda_record_send", {"p_log_id": log["id"]})
         await db.update("generated_messages", [("id", f"eq.{m['id']}")], {"status": "SENT"})
+        if m["channel"] == "WHATSAPP":
+            await whatsapp_service.log_to_chatbot(to, html_to_text(m["body"]), res.provider_message_id, doctor.get("doctor_name"))
         return {"id": m["id"], "status": "SENT", "provider_message_id": res.provider_message_id, "log_id": log["id"]}
     await db.update("message_logs", [("id", f"eq.{log['id']}")], {
         "status": "FAILED", "provider_message_id": res.provider_message_id, "provider_response": res.response,

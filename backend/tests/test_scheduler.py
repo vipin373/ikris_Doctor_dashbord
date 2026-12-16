@@ -88,3 +88,10 @@ def test_chatbot_body_mapping():
     from app.api.fda_templates import chatbot_body
     assert chatbot_body("Dear {{1}}, update on {{2}}.", ["doctor_name", "drug_name"]) == "Dear {{doctor_name}}, update on {{drug_name}}."
     assert chatbot_body("No vars", []) == "No vars"
+
+
+def test_chatbot_copy_payload_never_routes():
+    from app.services.whatsapp_service import chatbot_copy_payload
+    p = chatbot_copy_payload("+91 84486-45084", "Hello", "wamid.X", "Dr. Vipin")
+    assert p["phone"] == "918448645084" and p["direction"] == "out" and p["sender_type"] == "agent"
+    assert "department" not in p and "assigned_to" not in p and "inquiry_id" not in p

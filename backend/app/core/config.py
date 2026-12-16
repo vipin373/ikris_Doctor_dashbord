@@ -40,6 +40,8 @@ class Settings:
     ikris_wa_send_url: str = ""  # n8n .../webhook/ikris-chat-send (free text, 24-hour window)
     ikris_wa_secret: str = ""    # x-ikris-secret header expected by both n8n webhooks
     chatbot_webhook_secret: str = ""  # whsec_… signing secret of the chatbot callback
+    chatbot_ingest_url: str = ""     # chatbot chat-ingest (records sent messages in the chatbot chat; sends nothing)
+    chatbot_ingest_secret: str = ""
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
@@ -105,6 +107,8 @@ def get_settings() -> Settings:
         ikris_wa_send_url=_env("IKRIS_WA_SEND_URL"),
         ikris_wa_secret=_env("IKRIS_WA_SECRET"),
         chatbot_webhook_secret=_env("CHATBOT_WEBHOOK_SECRET"),
+        chatbot_ingest_url=_env("CHATBOT_INGEST_URL"),
+        chatbot_ingest_secret=_env("CHATBOT_INGEST_SECRET"),
         smtp_host=_env("SMTP_HOST"),
         smtp_port=int(_env("SMTP_PORT", default="587") or 587),
         smtp_user=_env("SMTP_USER"),

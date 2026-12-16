@@ -648,6 +648,9 @@ async def send_outreach_batch(campaign_id: str, user: CurrentUser = Depends(npp_
                 res = await whatsapp_service.send_text(m["recipient"], _render(camp["body"], d))
             patch = ({"status": "SENT", "provider_message_id": res.provider_message_id, "sent_at": datetime.now(timezone.utc).isoformat(),
                       "error": None} if res.ok else {"status": "FAILED", "error": res.error or "Provider did not accept the message"})
+            if res.ok and camp["channel"] == "WHATSAPP":
+                copy = _render((template or {}).get("body") or camp.get("body") or "", d)
+                await whatsapp_service.log_to_chatbot(m["recipient"], copy, res.provider_message_id, d.get("doctor_name"))
         except ProviderNotConfigured as exc:
             patch = {"status": "FAILED", "error": str(exc)}
         except Exception as exc:  # network etc. — recorded, never reported as sent

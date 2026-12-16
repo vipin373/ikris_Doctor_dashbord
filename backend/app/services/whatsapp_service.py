@@ -99,6 +99,28 @@ async def _ikris(url: str, payload: dict[str, Any]) -> ProviderResult:
     return parse_ikris(resp.status_code, resp.text)
 
 
+def chatbot_copy_payload(to: str, text: str, wa_message_id: str | None, doctor_name: str | None) -> dict[str, Any]:
+    """Outgoing copy for the chatbot's chat-ingest: no department / assignee, so chat routing is never changed."""
+    return {"phone": "".join(ch for ch in to if ch.isdigit()), "direction": "out", "sender_type": "agent",
+            "sender_name": "Doctor Dashboard", "text": (text or "")[:8000], "wa_message_id": wa_message_id,
+            "customer_name": (doctor_name or None)}
+
+
+async def log_to_chatbot(to: str, text: str, wa_message_id: str | None, doctor_name: str | None = None) -> bool:
+    """Best effort: shows a message the dashboard sent through the chatbot number in the chatbot's Chat screen.
+    It only records the message (the chatbot sends nothing and its AI is not triggered). Never raises."""
+    s = get_settings()
+    if not (s.use_ikris_chatbot and s.chatbot_ingest_url and s.chatbot_ingest_secret and wa_message_id):
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as client:
+            r = await client.post(s.chatbot_ingest_url, json=chatbot_copy_payload(to, text, wa_message_id, doctor_name),
+                                  headers={"x-ikris-secret": s.chatbot_ingest_secret, "Content-Type": "application/json"})
+        return r.status_code < 300
+    except Exception:  # noqa: BLE001 — the WhatsApp send already succeeded; a missing chat copy must not fail it
+        return False
+
+
 async def ikris_templates(full: bool = False) -> dict[str, Any]:
     """Read-only connection check: lists the approved Meta templates through the chatbot's n8n webhook."""
     s = get_settings()
