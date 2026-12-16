@@ -251,3 +251,11 @@ main h2 {
   line-height: 1.15;
   letter-spacing: 0.005em;
 }
+
+/* Phones: grid items may shrink below their content width, so nothing pushes the page wider than the screen. */
+main .grid > * { min-width: 0; }
+main select, main input, main textarea { max-width: 100%; }
+@media (max-width: 640px) {
+  main table { font-size: 12px; }
+  main pre, main code { white-space: pre-wrap; word-break: break-word; }
+}

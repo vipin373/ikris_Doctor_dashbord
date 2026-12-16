@@ -152,17 +152,11 @@ export function emailHtml(g: DrugGroup, o: KolOptions): string {
   const company = companyOf(g);
   const dose = dosageText(d);
   const mech = mechanismText(d);
-  const read = readUrl(g);
-  const listen = listenUrl(g, o);
-  const btn = (href: string | null, label: string, bg: string) => href
-    ? `<a href="${esc(href)}" style="display:inline-block;padding:10px 26px;background:${bg};color:#ffffff;text-decoration:none;font-weight:700;border-radius:6px;letter-spacing:.5px">${label}</a>`
-    : "";
   const section = (label: string, html: string | null) => html
     ? `<p style="margin:16px 0 4px"><span style="${MARK}">${label}</span></p><p style="margin:0 0 8px">${html}</p>` : "";
   return [
     `<p>Dear Doctor,</p>`,
     `<p>We at <strong>IKRIS PHARMA</strong> are glad to present the summarized updates of recently approved novel therapies.</p>`,
-    `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:14px 0"><tr><td style="padding-right:10px">${btn(read, "READ", "#0076c6")}</td><td>${btn(listen, "LISTEN", "#00a37a")}</td></tr></table>`,
     section("Drug Name :", `<strong>${esc(brand ? `${brand}® (${generic})` : cap(generic))}</strong>${strengthForm(d) ? ` ${esc(strengthForm(d))}` : ""}${company ? `<br>Company: ${esc(titleCase(company))}` : ""}`),
     section("Approvals:", approvals(g).map((a) => esc(a.text)).join("<br>")),
     section("Indications:", ind ? esc(ind) : null),

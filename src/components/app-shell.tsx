@@ -164,13 +164,18 @@ function Sidebar({ onNavigate, collapsed = false, onToggle }: { onNavigate?: () 
     <nav className="relative flex h-full flex-col overflow-hidden border-r border-[#1e3055] bg-[#0f1e38]" aria-label="Main">
 
       <div className={cn("relative flex h-[56px] shrink-0 items-center border-b border-[#1e3055]", collapsed ? "justify-center px-2" : "gap-3 px-4")}>
-        <div className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-[#0076c6] to-[#00c2ff] shadow-[0_0_18px_rgba(0,150,230,0.35)]">
-          <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] fill-white" aria-hidden><path d="M12 2L2 7v10l10 5 10-5V7L12 2zm0 2.5l7.5 3.75L12 12 4.5 8.25 12 4.5zm-8 5.36l7 3.5V19l-7-3.5V9.86zm9 3.5l7-3.5V15.5l-7 3.5v-5.64z" /></svg>
-        </div>
-        {!collapsed && (
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="font-display truncate text-[17px] leading-none text-[#f0f4ff]">Ikris <span className="text-[#0099e6]">Doctor</span> Connect</p>
-            <p className="mt-1 truncate text-[9.5px] font-semibold uppercase tracking-[0.14em] text-[#4a607e]">Ikris Pharma Network</p>
+        {collapsed ? (
+          <div className="flex h-[36px] w-[36px] shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-[#ffffff] p-[3px] shadow-[0_0_18px_rgba(0,150,230,0.35)]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/ikris-icon.png" alt="Ikris Pharma Network" className="h-full w-full object-contain" />
+          </div>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="flex h-[38px] shrink-0 items-center rounded-[9px] bg-[#ffffff] px-2 py-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/ikris-logo.png" alt="Ikris Pharma Network" className="h-[28px] w-auto object-contain" />
+            </div>
+            <p className="font-display truncate text-[15px] leading-tight text-[#f0f4ff]">Doctor <span className="text-[#0099e6]">Connect</span></p>
           </div>
         )}
       </div>

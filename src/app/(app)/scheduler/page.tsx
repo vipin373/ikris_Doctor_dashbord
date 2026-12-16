@@ -80,7 +80,7 @@ export default function SchedulerPage() {
         title="Reminder Scheduler"
         description="Pick doctors, choose when to remind, save groups. Nothing is sent from here — messages still go through preview and approval."
         actions={
-          <div className="flex items-center gap-4 rounded-lg border border-line bg-[#0f1e38] px-4 py-2 text-[12px] text-ink-soft">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-line bg-[#0f1e38] px-4 py-2 text-[12px] text-ink-soft">
             <span className="flex items-center gap-1"><Mail className="h-3.5 w-3.5 text-[#3db5f2]" /> Total Email <b className="ml-1 text-ink">{t ? t.EMAIL.messages.toLocaleString("en-IN") : "–"}</b></span>
             <span className="flex items-center gap-1"><MessageCircle className="h-3.5 w-3.5 text-[#3ddcb1]" /> Total WhatsApp <b className="ml-1 text-ink">{t ? t.WHATSAPP.messages.toLocaleString("en-IN") : "–"}</b></span>
             <span className="h-4 w-px bg-line" />

@@ -457,7 +457,7 @@ function AutoPreview({ channel, auto, name, waEdit, setWaEdit, subjEdit, setSubj
   const doc = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#1d2433;padding:14px;margin:0">${auto.html}</body></html>`;
   return (
     <div className="space-y-2">
-      <p className="text-[10.5px] text-ink-soft">Filled from the FDA / EMA / PMDA record of <b className="text-ink-muted">{name}</b> in the brief format (READ · LISTEN · Drug name · Approvals · Indications · Dosage · class). Empty data is left out.</p>
+      <p className="text-[10.5px] text-ink-soft">Filled from the FDA / EMA / PMDA record of <b className="text-ink-muted">{name}</b> in the brief format (Drug name · Approvals · Indications · Dosage · class). Empty data is left out.</p>
       {channel === "EMAIL" ? (<>
         <Input value={subjEdit ?? auto.subject} onChange={(e) => setSubjEdit(e.target.value)} placeholder="Subject" />
         <iframe title="Email preview" sandbox="" srcDoc={doc} className="h-[300px] w-full rounded-lg border border-line bg-white" />
