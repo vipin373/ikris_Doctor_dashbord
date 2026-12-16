@@ -101,6 +101,9 @@ class PostgREST:
     async def rpc(self, fn: str, payload: dict[str, Any] | None = None) -> Any:
         resp = await http().post(f"{self.base}/rpc/{fn}", json=payload or {}, headers=self.headers)
         self._raise(resp)
+        # Functions returning void answer 204 with an empty body.
+        if resp.status_code == 204 or not resp.content:
+            return None
         return resp.json()
 
     async def insert(

@@ -95,3 +95,17 @@ def test_chatbot_copy_payload_never_routes():
     p = chatbot_copy_payload("+91 84486-45084", "Hello", "wamid.X", "Dr. Vipin")
     assert p["phone"] == "918448645084" and p["direction"] == "out" and p["sender_type"] == "agent"
     assert "department" not in p and "assigned_to" not in p and "inquiry_id" not in p
+
+
+def test_rpc_void_returns_none(monkeypatch):
+    import asyncio
+    import httpx
+    from app.core import supabase as sb
+
+    class FakeClient:
+        async def post(self, *a, **k):
+            return httpx.Response(204, request=httpx.Request("POST", "https://x/rpc/f"))
+    monkeypatch.setattr(sb, "http", lambda: FakeClient())
+    db = sb.PostgREST.__new__(sb.PostgREST)
+    db.base, db.headers = "https://x", {}
+    assert asyncio.run(db.rpc("fda_record_send", {"p_log_id": 1})) is None
