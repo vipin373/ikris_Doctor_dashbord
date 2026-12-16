@@ -113,7 +113,7 @@ def context_for(doctor: dict | None, drug: dict | None, sender: dict | None) -> 
         "active_ingredient": drug.get("active_ingredient") or drug.get("generic_name"),
         "drug_with_ingredient": drug_with_ingredient(drug),
         "indication": indication_summary(drug.get("indication")),
-        "indication_full": drug.get("indication"),
+        "indication_full": clean_label_text(drug.get("indication")),
         "therapeutic_area": area,
         "fda_status": drug.get("fda_status"),
         "fda_approval_date": _fmt_date(drug.get("approval_date")),
@@ -126,6 +126,16 @@ def context_for(doctor: dict | None, drug: dict | None, sender: dict | None) -> 
         "sender_phone": sender.get("phone") or None,
         "sender_email": sender.get("email") or None,
     }
+
+
+def clean_label_text(t: str | None) -> str | None:
+    """Label text without cross-references such as "[see Dosage and Administration ( 2.1 )]" or "( 1 , 2.1 )"."""
+    if not t:
+        return t
+    t = re.sub(r"\s*\[see [^\]]*\]", "", t, flags=re.I)
+    t = re.sub(r"\(\s*\d+(\.\d+)?(\s*,\s*\d+(\.\d+)?)*\s*\)", "", t)
+    t = re.sub(r"\s+([.,;:])", r"\1", t)
+    return re.sub(r"\s{2,}", " ", t).strip()
 
 
 _APPROVAL_WORD = {"FDA": "USFDA approved", "EMA": "EMA authorised", "PMDA": "PMDA (Japan) approved"}

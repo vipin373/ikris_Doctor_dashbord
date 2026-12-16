@@ -122,3 +122,9 @@ def test_kol_fields_from_record_only():
     assert f["dosage"] == "Tablet · route: oral · strength: 4MG" and f["read_link"].startswith("https://")
     e = kol_fields({"regulator": "EMA", "generic_name": "x"})
     assert e["approval_text"] == "EMA authorised" and "prescribing information" in e["dosage"]
+
+
+def test_clean_label_text():
+    from app.services.message_render import clean_label_text
+    t = "X is indicated for Y [see Dosage and Administration ( 2.1 )] . Approved ( 1 , 2.1 ) here."
+    assert clean_label_text(t) == "X is indicated for Y. Approved here."
