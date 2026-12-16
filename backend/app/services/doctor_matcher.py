@@ -15,7 +15,7 @@ DRUG_COLUMNS = (
     "id,application_number,drug_name,brand_name,generic_name,active_ingredient,manufacturer,dosage_form,strength,route,"
     "indication,therapeutic_area,therapeutic_areas,department,classification_status,fda_status,approval_date,"
     "latest_action_date,marketing_status,fda_source,fda_source_url,drugs_at_fda_url,label_url,last_synced_at,"
-    "retrieved_at,review_flags,india_status,india_evidence,regulator,orphan,application_type"
+    "retrieved_at,review_flags,india_status,india_evidence,regulator,orphan,application_type,pharm_class"
 )
 
 

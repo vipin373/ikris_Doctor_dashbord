@@ -109,3 +109,16 @@ def test_rpc_void_returns_none(monkeypatch):
     db = sb.PostgREST.__new__(sb.PostgREST)
     db.base, db.headers = "https://x", {}
     assert asyncio.run(db.rpc("fda_record_send", {"p_log_id": 1})) is None
+
+
+def test_kol_fields_from_record_only():
+    from app.services.message_render import kol_fields
+    d = {"regulator": "FDA", "approval_date": "2022-09-30", "brand_name": "Lytgobi", "generic_name": "FUTIBATINIB",
+         "dosage_form": "TABLET", "route": "ORAL", "strength": "4MG", "manufacturer": "TAIHO ONCOLOGY",
+         "pharm_class": ["Kinase Inhibitors [MoA]"], "indication": "LYTGOBI is a kinase inhibitor indicated for X.",
+         "drugs_at_fda_url": "https://www.accessdata.fda.gov/x"}
+    f = kol_fields(d)
+    assert f["approval_text"] == "USFDA approved in 2022" and f["mechanism"] == "Kinase Inhibitors"
+    assert f["dosage"] == "Tablet · route: oral · strength: 4MG" and f["read_link"].startswith("https://")
+    e = kol_fields({"regulator": "EMA", "generic_name": "x"})
+    assert e["approval_text"] == "EMA authorised" and "prescribing information" in e["dosage"]

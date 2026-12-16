@@ -35,6 +35,12 @@ VARIABLES: list[tuple[str, str, str]] = [
     ("regulator_name", "FDA", "Regulator full name, e.g. European Medicines Agency"),
     ("approval_region", "FDA", "Where it is approved: USA, European Union or Japan"),
     ("manufacturer", "FDA", "Manufacturer / applicant (FDA)"),
+    ("approval_text", "FDA", "Approval line, e.g. USFDA approved in 2022 / EMA authorised in 2024"),
+    ("approval_year", "FDA", "Year of approval"),
+    ("dosage", "FDA", "Dosage form, route and strength from the record (or a pointer to the prescribing information)"),
+    ("mechanism", "FDA", "Pharmacologic class / mechanism from the record (or a pointer to the prescribing information)"),
+    ("read_link", "FDA", "READ link: the official FDA / EMA / PMDA page for the drug"),
+    ("listen_link", "FDA", "LISTEN link: page that reads the drug summary aloud"),
     ("sender_name", "Sender", "Sender name"),
     ("sender_phone", "Sender", "Sender phone"),
     ("sender_email", "Sender", "Sender email"),
@@ -115,9 +121,58 @@ def context_for(doctor: dict | None, drug: dict | None, sender: dict | None) -> 
         "regulator_name": regulator_info(drug.get("regulator"))["authority"].split(" (")[0] if drug else None,
         "approval_region": regulator_info(drug.get("regulator"))["region"] if drug else None,
         "manufacturer": drug.get("manufacturer"),
+        **kol_fields(drug),
         "sender_name": sender.get("name") or None,
         "sender_phone": sender.get("phone") or None,
         "sender_email": sender.get("email") or None,
+    }
+
+
+_APPROVAL_WORD = {"FDA": "USFDA approved", "EMA": "EMA authorised", "PMDA": "PMDA (Japan) approved"}
+_SPOKEN_WORD = {"FDA": "approved by USFDA", "EMA": "authorised by EMA", "PMDA": "approved by PMDA in Japan"}
+_PI = "Refer to the full prescribing information (READ)."
+
+
+def _title(s: str | None) -> str:
+    return " ".join(w[:1].upper() + w[1:].lower() for w in (s or "").split())
+
+
+def kol_fields(drug: dict) -> dict[str, str | None]:
+    """Values for the KOL brief templates, only from the drug record; never invented."""
+    if not drug:
+        return {k: None for k in ("approval_text", "approval_year", "dosage", "mechanism", "read_link", "listen_link")}
+    import base64
+    from urllib.parse import urlencode
+    from ..core.config import get_settings
+    reg = (drug.get("regulator") or "FDA").upper()
+    year = (drug.get("approval_date") or "")[:4] or None
+    approval = _APPROVAL_WORD.get(reg, f"{reg} approved") + (f" in {year}" if year else "")
+    parts = [_title(drug.get("dosage_form")), f"route: {drug['route'].lower()}" if drug.get("route") else None,
+             f"strength: {drug['strength']}" if drug.get("strength") else None]
+    dosage = " · ".join(p for p in parts if p) or None
+    classes = [re.sub(r"\s*\[[A-Za-z]+\]\s*$", "", c).strip() for c in (drug.get("pharm_class") or []) if c]
+    mechanism = "; ".join(dict.fromkeys(c for c in classes if c)) or None
+    read = drug.get("drugs_at_fda_url") or drug.get("fda_source_url") or drug.get("label_url")
+    generic = (drug.get("generic_name") or drug.get("active_ingredient") or drug.get("drug_name") or "").lower()
+    brand = (drug.get("brand_name") or "").strip()
+    brand = brand.upper() if brand and brand.lower() != generic else ""
+    form = " ".join(x for x in [drug.get("strength"), (drug.get("dosage_form") or "").lower()] if x)
+    spoken = [
+        f"{brand + ' is ' + generic if brand else generic.capitalize()}{' ' + form if form else ''}"
+        f"{' from ' + _title(drug.get('manufacturer')) if drug.get('manufacturer') else ''}"
+        f" and was {_SPOKEN_WORD.get(reg, 'approved')}{' in ' + year if year else ''}.",
+        indication_summary(drug.get("indication")) or "",
+        f"It is available as {dosage.replace(' · ', ', ')}." if dosage else "",
+        f"{brand or generic.capitalize()} belongs to the class: {mechanism}." if mechanism else "",
+    ]
+    script = "\n\n".join(p for p in spoken if p)
+    title = f"{brand}® ({generic})" if brand else generic.capitalize()
+    t = base64.urlsafe_b64encode(script.encode()).decode().rstrip("=")
+    base = (get_settings().app_url or "").rstrip("/")
+    return {
+        "approval_text": approval, "approval_year": year,
+        "dosage": dosage or _PI, "mechanism": mechanism or _PI,
+        "read_link": read, "listen_link": f"{base}/listen?{urlencode({'n': title, 't': t})}" if base else None,
     }
 
 
