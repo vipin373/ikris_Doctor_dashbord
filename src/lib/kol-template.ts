@@ -181,7 +181,6 @@ export function whatsappText(g: DrugGroup, o: KolOptions): string {
   const company = companyOf(g);
   const ind = indicationOf(g);
   const mech = mechanismText(d);
-  const read = readUrl(g);
   const first = [
     `*${brand ? `${brand}® (${generic})` : cap(generic)}*${strengthForm(d) ? ` ${strengthForm(d)}` : ""}${company ? ` from ${titleCase(company)}` : ""}.`,
     approvals(g).map((a) => a.text).join(", ") + ".",
@@ -191,7 +190,6 @@ export function whatsappText(g: DrugGroup, o: KolOptions): string {
   return [
     "Dear Doctor,",
     "We are glad to present the summarized updates of recently approved novel therapies.",
-    [read ? `📖 READ: ${read}` : "", `🎧 LISTEN: ${listenUrl(g, o, true)}`].filter(Boolean).join("\n"),
     `*Drug Name :*\n${first}`,
     mech ? `*Pharmacologic class:* ${mech}` : "",
     o.guideline.trim() ? `*Guideline note:*\n${o.guideline.trim()}` : "",
