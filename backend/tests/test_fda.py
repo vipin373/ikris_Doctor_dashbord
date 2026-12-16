@@ -293,3 +293,32 @@ def test_shared_email_different_names_become_separate_doctors():
     docs, _ = merge_doctors([(ctx, tab)])
     names = sorted((d.dedupe_key, d.fields["doctor_name"]) for d in docs)
     assert names == [("e:a@x.com", "Dr. Asha Rao"), ("e:v@x.com", "test"), ("e:v@x.com|n:vipiin", "Dr. vipiin")]
+
+
+# ---------------------------------------------------------------- also approved by other regulators
+def test_attach_other_approvals_groups_and_orders_by_regulator():
+    from app.api.fda import attach_other_approvals
+
+    class DB:
+        async def rpc(self, fn, args):
+            assert fn == "drug_other_approvals" and args == {"p_ids": ["a", "b"]}
+            return [
+                {"drug_id": "a", "regulator": "PMDA", "id": "p1", "drug_name": "Keytruda Injection 100 mg", "approval_date": "2016-09-28"},
+                {"drug_id": "a", "regulator": "EMA", "id": "e1", "drug_name": "Keytruda", "approval_date": "2015-07-17"},
+            ]
+
+    rows = asyncio.run(attach_other_approvals(DB(), [{"id": "a"}, {"id": "b"}]))
+    assert [x["regulator"] for x in rows[0]["also_approved"]] == ["EMA", "PMDA"]
+    assert rows[1]["also_approved"] == []
+
+
+def test_attach_other_approvals_never_breaks_the_list():
+    from app.api.fda import attach_other_approvals
+    from app.core.supabase import SupabaseError
+
+    class DB:
+        async def rpc(self, fn, args):
+            raise SupabaseError(404, "function not found")
+
+    rows = asyncio.run(attach_other_approvals(DB(), [{"id": "a"}]))
+    assert rows == [{"id": "a", "also_approved": []}]

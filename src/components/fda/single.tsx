@@ -13,7 +13,7 @@ import { api } from "@/lib/api";
 import { AREA_LABEL, CHANNEL_LABEL, fdaDate, FREQUENCY_LABEL, type Channel, type FdaConfig, type FdaDoctor, type FdaDrug, type MessageTemplate, type Method } from "@/lib/fda";
 import { cn, DEPARTMENT_LABEL } from "@/lib/utils";
 import { useRegulator } from "@/lib/regulator";
-import { AreaBadge } from "./drugs";
+import { AlsoApproved, AreaBadge } from "./drugs";
 import { CampaignReview, generateAll } from "./review";
 import { VariableChips } from "./variables";
 
@@ -358,6 +358,7 @@ function DrugPicker({ doctor, value, onChange }: { doctor: FdaDoctor; value: Fda
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-ink">{d.drug_name} <span className="font-normal text-ink-soft">({d.active_ingredient || d.generic_name})</span></p>
                 <p className="text-[11px] text-ink-soft">{d.fda_status} · approved {fdaDate(d.approval_date)} · {d.manufacturer}</p>
+                <AlsoApproved items={d.also_approved} className="mt-1" />
                 {d.last_sent_to_doctor && <p className="text-[11px] text-amber-700">Already sent to this doctor on {fdaDate(d.last_sent_to_doctor)}</p>}
               </div>
               <div className="flex flex-wrap justify-end gap-1">{(d.matched_areas?.length ? d.matched_areas : d.therapeutic_areas).map((a) => <AreaBadge key={a} value={a} />)}</div>
@@ -394,6 +395,7 @@ function AreaDrugPicker({ area, value, onChange }: { area: Area; value: FdaDrug 
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-ink">{d.drug_name} <span className="font-normal text-ink-soft">({d.active_ingredient || d.generic_name})</span></p>
                 <p className="text-[11px] text-ink-soft">{d.fda_status} · approved {fdaDate(d.approval_date)} · {d.manufacturer}</p>
+                <AlsoApproved items={d.also_approved} className="mt-1" />
               </div>
               <div className="flex flex-wrap justify-end gap-1">{d.therapeutic_areas.map((a) => <AreaBadge key={a} value={a} />)}</div>
             </button>

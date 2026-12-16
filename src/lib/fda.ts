@@ -75,6 +75,15 @@ export interface FdaDrug {
   india_checked_at?: string | null;
   regulator?: "FDA" | "EMA" | "PMDA";
   orphan?: boolean | null;
+  /** Same molecule approved by the other regulators (matched on the normalised active ingredient). */
+  also_approved?: OtherApproval[];
+}
+
+export interface OtherApproval {
+  regulator: "FDA" | "EMA" | "PMDA";
+  id: string;
+  drug_name: string;
+  approval_date: string | null;
 }
 
 export type IndiaStatus = "APPROVED" | "NOT_FOUND" | "UNKNOWN" | "MANUAL_APPROVED" | "MANUAL_NOT_APPROVED";

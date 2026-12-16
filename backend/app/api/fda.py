@@ -36,6 +36,31 @@ INDIA_FILTER = {
 }
 
 
+async def attach_other_approvals(db: PostgREST, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Adds `also_approved` to each drug: the other regulators (FDA / EMA / PMDA) that approved the same molecule.
+
+    Matching is by the normalised active ingredient (fda_drugs.molecule_key), so salts, hydrates,
+    "(genetical recombination)" and US biosimilar suffixes do not hide a match. Never fails the list.
+    """
+    ids = [r["id"] for r in rows if r.get("id")]
+    for r in rows:
+        r["also_approved"] = []
+    if not ids:
+        return rows
+    try:
+        found = await db.rpc("drug_other_approvals", {"p_ids": ids})
+    except SupabaseError:
+        return rows
+    by_id: dict[str, list[dict[str, Any]]] = {}
+    for f in found or []:
+        by_id.setdefault(f["drug_id"], []).append(
+            {"regulator": f["regulator"], "id": f["id"], "drug_name": f["drug_name"], "approval_date": f["approval_date"]})
+    for r in rows:
+        r["also_approved"] = sorted(by_id.get(r.get("id"), []), key=lambda x: ("FDA", "EMA", "PMDA").index(x["regulator"])
+                                    if x["regulator"] in ("FDA", "EMA", "PMDA") else 9)
+    return rows
+
+
 # ------------------------------------------------------------------ overview / config
 @router.get("/api/fda/overview")
 async def overview(regulator: str = Query("FDA", pattern=REGULATOR_PATTERN), user: CurrentUser = Depends(get_current_user)):
@@ -96,7 +121,9 @@ async def list_drugs(
         p.append(("therapeutic_areas", f"cs.{{{area}}}"))
     if sendable:
         p += [("classification_status", "in.(CLASSIFIED,APPROVED)"), ("fda_status", "not.is.null")]
-    rows, total = await user.db().select("fda_drugs", p, count=True, offset=(page - 1) * page_size, limit=page_size)
+    db = user.db()
+    rows, total = await db.select("fda_drugs", p, count=True, offset=(page - 1) * page_size, limit=page_size)
+    await attach_other_approvals(db, rows)
     return {"items": rows, "total": total or 0, "page": page, "page_size": page_size}
 
 
@@ -123,6 +150,8 @@ async def get_drug(drug_id: str, user: CurrentUser = Depends(get_current_user)):
     cls, _ = await db.select("drug_classifications", [("drug_id", f"eq.{drug_id}"), ("select", "*"),
                                                        ("order", "classified_at.desc"), ("limit", "10")])
     kegg, _ = await db.select("kegg_drugs", {"drug_id": f"eq.{drug_id}", "select": "*"})
+    drug.pop("molecule_key", None)
+    await attach_other_approvals(db, [drug])
     return {"drug": drug, "classifications": cls, "kegg": kegg[0] if kegg else None, "kegg_enabled": kegg_service.enabled()}
 
 
@@ -511,6 +540,7 @@ async def doctor_recommendations(doctor_id: str, q: str | None = None, regulator
     doctor = rows[0]
     ok, until = eligibility(doctor)
     rec = await recommend(db, doctor, limit=15, q=q, regulator=regulator)
+    await attach_other_approvals(db, rec.get("items") or [])
     return {"doctor": {**doctor, "eligible": ok, "eligible_from": until}, **rec}
 
 

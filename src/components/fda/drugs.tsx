@@ -13,7 +13,7 @@ import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Dialog, EmptyState, ErrorState, Pagination, Skeleton, StatCard, Td, Th } from "@/components/ui/misc";
 import { ListenBar } from "@/components/voice";
 import { api } from "@/lib/api";
-import { AREA_LABEL, AREA_TONE, fdaDate, INDIA_LABEL, INDIA_TONE, type Classification, type FdaDrug, type FdaOverview, type SyncRun } from "@/lib/fda";
+import { AREA_LABEL, AREA_TONE, fdaDate, INDIA_LABEL, INDIA_TONE, type Classification, type FdaDrug, type FdaOverview, type OtherApproval, type SyncRun } from "@/lib/fda";
 import { formatDateTime, number } from "@/lib/utils";
 import { REGULATORS, useRegulator, type RegulatorCode } from "@/lib/regulator";
 import { RegSyncCard } from "@/components/fda/reg-sync";
@@ -26,6 +26,25 @@ export function AreaBadge({ value }: { value?: string | null }) {
 export function IndiaBadge({ value }: { value?: string | null }) {
   const v = value || "NOT_CHECKED";
   return <Badge tone={INDIA_TONE[v] ?? "neutral"}>{INDIA_LABEL[v] ?? v}</Badge>;
+}
+
+const REG_TONE: Record<string, "brand" | "violet" | "red"> = { FDA: "brand", EMA: "violet", PMDA: "red" };
+const REG_FULL: Record<string, string> = { FDA: "USFDA", EMA: "EMA (Europe)", PMDA: "PMDA (Japan)" };
+
+/** "Also approved: EMA 2015 · PMDA 2016" — the same molecule approved by the other regulators. */
+export function AlsoApproved({ items, className }: { items?: OtherApproval[] | null; className?: string }) {
+  if (!items?.length) return null;
+  return (
+    <span className={`inline-flex flex-wrap items-center gap-1 ${className ?? ""}`}>
+      <span className="text-[10.5px] font-medium text-ink-soft">Also approved:</span>
+      {items.map((o) => (
+        <Badge key={o.regulator} tone={REG_TONE[o.regulator] ?? "neutral"}
+          title={`${REG_FULL[o.regulator] ?? o.regulator}: ${o.drug_name}${o.approval_date ? `, ${fdaDate(o.approval_date)}` : ""}`}>
+          {o.regulator}{o.approval_date ? ` ${o.approval_date.slice(0, 4)}` : ""}
+        </Badge>
+      ))}
+    </span>
+  );
 }
 
 export function DrugIntelligence() {
@@ -141,6 +160,7 @@ export function DrugIntelligence() {
                             {d.orphan && <span className="ml-1.5 rounded bg-violet-100 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-violet-800">Orphan</span>}
                           </p>
                           <p className="text-[11px] text-ink-soft">{d.application_number}{d.manufacturer ? ` · ${d.manufacturer}` : ""}</p>
+                          <AlsoApproved items={d.also_approved} className="mt-1" />
                         </Td>
                         <Td className="max-w-[240px] text-ink-muted"><span className="line-clamp-2">{d.active_ingredient || d.generic_name || "—"}</span></Td>
                         <Td>
@@ -413,6 +433,16 @@ export function DrugDetail({ id, onClose }: { id: string; onClose: () => void })
             <Field label={R.code === "FDA" ? "Pharmacologic class" : R.code === "EMA" ? "Pharmacotherapeutic group / ATC" : "Review category"} value={d.pharm_class?.join("; ")} />
             <Field label="Label effective" value={fdaDate(d.label_effective_date)} />
             <Field label="Last updated" value={formatDateTime(d.last_synced_at)} />
+            <Field label="Also approved by" value={d.also_approved?.length ? (
+              <ul className="space-y-1">
+                {d.also_approved.map((o) => (
+                  <li key={o.regulator} className="flex flex-wrap items-center gap-1.5">
+                    <Badge tone={REG_TONE[o.regulator] ?? "neutral"}>{REG_FULL[o.regulator] ?? o.regulator}</Badge>
+                    <span>{o.drug_name}{o.approval_date ? ` · ${fdaDate(o.approval_date)}` : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : `Not found in the other regulators' data`} />
             <Field label="India (CDSCO)" value={<IndiaBadge value={d.india_status} />} />
             <Field label="KEGG source" value={data?.kegg ? <a className="text-brand-700 underline" href={data.kegg.kegg_source_url} target="_blank" rel="noreferrer">{data.kegg.kegg_id}</a> : (data?.kegg_enabled ? "Not fetched" : "KEGG not enabled")} />
           </dl>
