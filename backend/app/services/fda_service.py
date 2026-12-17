@@ -33,6 +33,10 @@ log = logging.getLogger("fda")
 
 LABEL_PAGE = 50
 APPLICATIONS_PER_QUERY = 40
+# openFDA often publishes a label weeks after its effective date (e.g. Lyrfigtu: approved 23 Sep 2026,
+# label effective 29 Sep, but added to openFDA later). A daily run therefore re-reads every label
+# effective in this window; labels already stored at the same version are skipped cheaply.
+LOOKBACK_DAYS = 120
 SOURCE_NAME = "openFDA: Drugs@FDA and FDA drug labels (SPL)"
 
 
@@ -243,6 +247,8 @@ class SyncStore:
     save_run: Callable[[dict], Awaitable[str]]
     set_india_keys: Callable[[list[dict]], Awaitable[Any]] | None = None
     match_india: Callable[[], Awaitable[Any]] | None = None
+    # application_number -> stored label_effective_date (YYYY-MM-DD), to skip labels already stored
+    known_labels: Callable[[list[str]], Awaitable[dict[str, str]]] | None = None
 
 
 async def run_sync_chunk(
@@ -298,6 +304,16 @@ async def run_sync_chunk(
                         continue
                     if app_no not in by_app or (by_app[app_no].get("effective_time") or "") < eff:
                         by_app[app_no] = lb
+            if by_app and store.known_labels:
+                try:
+                    known = await store.known_labels(list(by_app))
+                except Exception as exc:  # the check is only an optimisation
+                    log.warning("known-label check failed: %s", exc)
+                    known = {}
+                for app_no in [a for a, lb in by_app.items()
+                               if known.get(a) and known.get(a) == _fda_date(lb.get("effective_time"))]:
+                    cursor["seen"][app_no] = by_app.pop(app_no).get("effective_time") or ""
+                    totals["unchanged"] += 1
             if not by_app:
                 continue
 
@@ -361,11 +377,14 @@ async def run_sync_chunk(
             "errors": errors[:5], "stream": cursor["i"], "streams": len(cursor["streams"]), "remaining_estimate": remaining}
 
 
-def incremental_since(last_success: dict | None) -> date | None:
+def incremental_since(last_success: dict | None, today: date | None = None) -> date | None:
+    """Labels effective from this date are re-read: at least LOOKBACK_DAYS back, because openFDA adds labels late."""
     if not last_success or not last_success.get("started_at"):
         return None
     started = datetime.fromisoformat(str(last_success["started_at"]).replace("Z", "+00:00"))
-    return (started.astimezone(timezone.utc) - timedelta(days=3)).date()
+    from_last = (started.astimezone(timezone.utc) - timedelta(days=3)).date()
+    floor = (today or datetime.now(timezone.utc).date()) - timedelta(days=LOOKBACK_DAYS)
+    return min(from_last, floor)
 
 
 def sync_due(settings: dict | None, last_success: dict | None, now: datetime | None = None) -> bool:

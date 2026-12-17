@@ -256,7 +256,11 @@ def _admin_store(db: PostgREST) -> fda_service.SyncStore:
 
     async def match():
         return await db.rpc("fda_match_india", {"p_token": ""})
-    return fda_service.SyncStore(write, save, keys, match)
+
+    async def known(apps):
+        rows = await db.rpc("fda_known_labels", {"p_token": "", "p_apps": apps})
+        return {r["application_number"]: r["label_effective_date"] for r in rows or [] if r.get("label_effective_date")}
+    return fda_service.SyncStore(write, save, keys, match, known)
 
 
 def _token_store(token: str) -> fda_service.SyncStore:
@@ -273,7 +277,11 @@ def _token_store(token: str) -> fda_service.SyncStore:
 
     async def match():
         return await db.rpc("fda_match_india", {"p_token": token})
-    return fda_service.SyncStore(write, save, keys, match)
+
+    async def known(apps):
+        rows = await db.rpc("fda_known_labels", {"p_token": token, "p_apps": apps})
+        return {r["application_number"]: r["label_effective_date"] for r in rows or [] if r.get("label_effective_date")}
+    return fda_service.SyncStore(write, save, keys, match, known)
 
 
 class SyncIn(BaseModel):

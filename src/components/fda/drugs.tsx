@@ -260,7 +260,7 @@ function SyncCard({ overview, isAdmin, onDone }: { overview?: FdaOverview; isAdm
   const [progress, setProgress] = React.useState<{ fetched: number; new: number; updated: number; unchanged: number; failed: number; stream: number; streams: number } | null>(null);
   const last = overview?.last_sync;
 
-  const run = async (restart = false) => {
+  const run = async (restart = false, mode: "AUTO" | "FULL" = "AUTO") => {
     setRunning(true);
     const acc = { fetched: 0, new: 0, updated: 0, unchanged: 0, failed: 0, stream: 0, streams: 0 };
     setProgress(acc);
@@ -268,7 +268,7 @@ function SyncCard({ overview, isAdmin, onDone }: { overview?: FdaOverview; isAdm
       let first = true;
       for (let i = 0; i < 60; i++) {
         const r = await api.post<{ done: boolean; status: string; fetched: number; new: number; updated: number; unchanged: number; failed: number; stream: number; streams: number; errors: string[] }>(
-          "/fda/sync", { mode: "AUTO", restart: first && restart });
+          "/fda/sync", { mode, restart: first && restart });
         first = false;
         acc.fetched += r.fetched; acc.new += r.new; acc.updated += r.updated; acc.unchanged += r.unchanged; acc.failed += r.failed;
         acc.stream = r.stream; acc.streams = r.streams;
@@ -292,11 +292,18 @@ function SyncCard({ overview, isAdmin, onDone }: { overview?: FdaOverview; isAdm
   return (
     <Card>
       <CardHeader title="FDA Drug Synchronization"
-        description="Prescription NDA/BLA products whose FDA label indication covers oncology, hematology or rare disease. Updates existing records; never duplicates."
+        description="Prescription NDA/BLA products whose FDA label indication covers oncology, hematology or rare disease. Runs daily and re-checks the last 120 days of FDA labels, because openFDA often adds a new label weeks after approval. Updates existing records; never duplicates."
         action={isAdmin && (
           <div className="flex gap-2">
             {stale && <Button variant="outline" size="sm" disabled={running} onClick={() => run(true)}>Restart</Button>}
-            <Button size="sm" disabled={running} onClick={() => run(false)}>
+            {!stale && (
+              <Button variant="outline" size="sm" disabled={running} onClick={() => run(false, "FULL")}
+                title="Re-reads every FDA label for oncology, hematology and rare disease, not only recent ones. Takes a few minutes.">
+                Full re-check
+              </Button>
+            )}
+            <Button size="sm" disabled={running} onClick={() => run(false)}
+              title="Reads FDA labels from the last 120 days (openFDA often adds new labels weeks late).">
               {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
               {running ? "Syncing…" : stale ? "Continue sync" : "Sync Now"}
             </Button>

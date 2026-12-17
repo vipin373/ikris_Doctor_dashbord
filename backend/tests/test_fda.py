@@ -322,3 +322,50 @@ def test_attach_other_approvals_never_breaks_the_list():
 
     rows = asyncio.run(attach_other_approvals(DB(), [{"id": "a"}]))
     assert rows == [{"id": "a", "also_approved": []}]
+
+
+# ---------------------------------------------------------------- late openFDA labels (Lyrfigtu case)
+def test_incremental_window_reaches_back_120_days():
+    from datetime import date
+    last = {"started_at": "2026-12-16T21:00:00+00:00"}
+    since = fda_service.incremental_since(last, today=date(2026, 12, 17))
+    # Lyrfigtu: approved 23 Sep 2026, label effective 29 Sep, published in openFDA weeks later
+    assert since <= date(2026, 9, 29)
+    assert since == date(2026, 12, 17) - timedelta(days=fda_service.LOOKBACK_DAYS)
+    assert fda_service.incremental_since(None) is None
+
+
+def test_sync_skips_labels_already_stored_without_calling_drugs_at_fda(monkeypatch):
+    calls = []
+
+    async def fake_get(client, endpoint, search, limit, skip=0):
+        calls.append(endpoint)
+        if endpoint == "label":
+            res = [LABEL] if skip == 0 else []
+            return {"meta": {"results": {"total": 1}, "last_updated": "2026-12-16"}, "results": res}
+        return {"results": [APP]}
+
+    monkeypatch.setattr(fda_service, "fda_get", fake_get)
+    monkeypatch.setattr(fda_service, "build_streams", lambda since=None: [{"q": "x", "skip": 0, "total": None}])
+    written = []
+
+    async def write(drugs, d):
+        written.extend(drugs)
+        return {"new": len(drugs), "updated": 0, "unchanged": 0}
+
+    async def save(run):
+        return "run-1"
+
+    stored = fda_service._fda_date(LABEL["effective_time"])
+
+    async def known_same(apps):
+        return {"NDA204114": stored}
+    res = asyncio.run(fda_service.run_sync_chunk(fda_service.SyncStore(write, save, known_labels=known_same), None, budget_seconds=5))
+    assert res["unchanged"] == 1 and not written and calls == ["label"]   # no Drugs@FDA call, no write
+
+    calls.clear()
+
+    async def known_older(apps):
+        return {"NDA204114": "2001-01-01"}
+    res = asyncio.run(fda_service.run_sync_chunk(fda_service.SyncStore(write, save, known_labels=known_older), None, budget_seconds=5))
+    assert [d["application_number"] for d in written] == ["NDA204114"] and "drugsfda" in calls
