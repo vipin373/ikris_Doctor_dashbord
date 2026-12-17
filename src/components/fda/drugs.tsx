@@ -294,7 +294,7 @@ function SyncCard({ overview, isAdmin, onDone }: { overview?: FdaOverview; isAdm
       <CardHeader title="FDA Drug Synchronization"
         description="Prescription NDA/BLA products whose FDA label indication covers oncology, hematology or rare disease. Runs daily and re-checks the last 120 days of FDA labels, because openFDA often adds a new label weeks after approval. Updates existing records; never duplicates."
         action={isAdmin && (
-          <div className="flex gap-2">
+          <div className="flex shrink-0 gap-2 whitespace-nowrap">
             {stale && <Button variant="outline" size="sm" disabled={running} onClick={() => run(true)}>Restart</Button>}
             {!stale && (
               <Button variant="outline" size="sm" disabled={running} onClick={() => run(false, "FULL")}
