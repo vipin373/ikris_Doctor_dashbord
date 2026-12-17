@@ -268,9 +268,18 @@ async def _pmda_web_continue(db: PostgREST, run_id: str, request: Request, user:
             failed += [r["application_number"] for r in batch]
             continue
         english = pmda_jp.parse_translation(content)
+        checks: dict[str, dict] = {}
+        try:
+            found = await db.rpc("pmda_name_checks", {"p_rows": [
+                {"id": k, "brand": v.get("brand_international") or "", "ingredient": v.get("ingredient") or ""}
+                for k, v in english.items()]})
+            checks = {c["id"]: c for c in found or []}
+        except Exception as exc:  # noqa: BLE001 - without the check, only romanised brands are used
+            errors.append(f"Name check unavailable: {str(exc)[:80]}")
+            english = {k: {**v, "brand_international": None} for k, v in english.items()}
         rows = []
         for raw in batch:
-            row = pmda_jp.build_row(raw, english.get(raw["application_number"]) or {}, model)
+            row = pmda_jp.build_row(raw, english.get(raw["application_number"]) or {}, model, checks.get(raw["application_number"]))
             if row:
                 rows.append(row)
             else:

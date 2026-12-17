@@ -55,10 +55,11 @@ def test_year_pages_and_excel_link():
 def test_translated_row_keeps_japanese_source_and_is_flagged():
     raw = pmda_jp.jp_rows(_xlsx([["抗悪", "R8.11.16", "11", "ジャイパーカ錠 50 mg\n(日本イーライリリー㈱、3140001012176)", "一\u3000変",
                                    "ピルトブルチニブ", "慢性リンパ性白血病を効能・効果とする新効能医薬品"]]), 2026, "u")[0]
-    en = pmda_jp.parse_translation('```json\n{"rows":[{"id":"PMDA-JP-20261116-11","brand":"Jaypirca Tablets 50 mg",'
+    en = pmda_jp.parse_translation('```json\n{"rows":[{"id":"PMDA-JP-20261116-11","brand_romaji":"Jaipaka",'
+                                   '"brand_international":"Jaypirca","form":"Tablets 50 mg",'
                                    '"ingredient":"pirtobrutinib","company":"Eli Lilly Japan K.K.",'
                                    '"indication":"Chronic lymphocytic leukemia","approval_type":"New indication"}]}\n```')
-    row = pmda_jp.build_row(raw, en["PMDA-JP-20261116-11"], "test-model")
+    row = pmda_jp.build_row(raw, en["PMDA-JP-20261116-11"], "test-model", {"brand_same": True})
     assert row["drug_name"] == "Jaypirca Tablets 50 mg" and row["active_ingredient"] == "pirtobrutinib"
     assert row["fda_status"] == "Approved (partial change)" and row["approval_date"] == "2026-11-16"
     assert row["classification"]["department"] == "ONCOLOGY"
@@ -80,3 +81,17 @@ def test_english_upload_reuses_the_japanese_record():
             {"application_number": "PMDA-20261116-6-OTHER", "approval_date": "2026-11-16", "active_ingredient": "x"}]
     asyncio.run(_reuse_jp_records(DB(), rows))
     assert [r["application_number"] for r in rows] == ["PMDA-JP-20261116-11", "PMDA-20261116-6-OTHER"]
+
+
+def test_wrong_international_brand_is_not_used_and_inn_spelling_is_fixed():
+    en = {"brand_romaji": "Bikurenbo", "brand_international": "Biktarvy", "form": "Combination Tablets",
+          "ingredient": "bictegravir sodium/lenacapavir sodium"}
+    brand, ingredient, notes = pmda_jp.resolve_names(en, {"brand_same": False, "brand_other": True})
+    assert brand == "Bikurenbo Combination Tablets" and any("Biktarvy" in n for n in notes)
+    # unknown brand (not in any data): romanised Japanese name, never a guess
+    brand, _, _ = pmda_jp.resolve_names({"brand_romaji": "Ozeifuru", "brand_international": "Ozeyful", "form": "Tablets 0.5 mg",
+                                         "ingredient": "x"}, {"brand_same": False, "brand_other": False})
+    assert brand == "Ozeifuru Tablets 0.5 mg"
+    _, ingredient, notes = pmda_jp.resolve_names({"brand_romaji": "Ozeifuru", "ingredient": "obepolexton"},
+                                                 {"inn_fix": "oveporexton"})
+    assert ingredient == "oveporexton" and any("corrected" in n for n in notes)

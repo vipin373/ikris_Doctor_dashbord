@@ -137,13 +137,18 @@ def jp_rows(content: bytes, fiscal_year: int, page_url: str) -> list[dict[str, A
 
 
 TRANSLATE_SYSTEM = """You translate rows of Japan's official list of approved new drugs (PMDA / MHLW) into English.
-Return ONLY JSON: {"rows": [{"id": ..., "brand": ..., "ingredient": ..., "company": ..., "indication": ..., "approval_type": ...}]}
+Return ONLY JSON: {"rows": [{"id": ..., "brand_romaji": ..., "brand_international": ..., "form": ..., "ingredient": ...,
+"company": ..., "indication": ..., "approval_type": ...}]}
 Rules:
-- brand: the product (sales) name in English/romanised form as the company markets it internationally when you are sure
-  (e.g. キイトルーダ点滴静注100 mg -> "Keytruda Injection 100 mg"); otherwise a faithful romanisation. Keep strength and form.
-- ingredient: the English INN (international nonproprietary name), with the salt/hydrate in English
-  (e.g. リルザブルチニブ -> "rilzabrutinib", ゲムシタビン塩酸塩 -> "gemcitabine hydrochloride",
-  ペムブロリズマブ（遺伝子組換え） -> "pembrolizumab (genetical recombination)"). Combinations separated by "/".
+- brand_romaji: Hepburn romanisation of the brand part of the sales name only (no form or strength), capitalised,
+  e.g. キイトルーダ点滴静注100 mg -> "Kiitoruda", ビクレンボ配合錠 -> "Bikurenbo".
+- brand_international: the brand under which this SAME product (same active ingredient) is sold in the US or EU, only if
+  the Japanese name is clearly that brand written in katakana (e.g. キイトルーダ -> "Keytruda"). A different product with
+  a similar-sounding name is NOT the same brand. If unsure, null.
+- form: the dosage form and strength in English, e.g. "Injection 100 mg", "Combination Tablets", "Tablets 50 mg".
+- ingredient: the WHO INN in English, with the salt/hydrate in English (e.g. ゲムシタビン塩酸塩 -> "gemcitabine hydrochloride",
+  ペムブロリズマブ（遺伝子組換え） -> "pembrolizumab (genetical recombination)"). Katakana does not distinguish b/v or r/l,
+  so recall the published INN spelling instead of transliterating. Combinations separated by "/".
 - company: the company's English name (e.g. 中外製薬㈱ -> "Chugai Pharmaceutical Co., Ltd.").
 - indication: a faithful English translation of the disease/indication text ONLY (drop the trailing
   "…を効能・効果とする新有効成分含有医薬品" category phrase and the 【…】 tags).
@@ -174,9 +179,35 @@ def _s(v: Any) -> str | None:
     return v or None
 
 
-def build_row(raw: dict[str, Any], en: dict[str, Any], model: str) -> dict[str, Any] | None:
+def resolve_names(en: dict[str, Any], check: dict[str, Any] | None) -> tuple[str | None, str | None, list[str]]:
+    """Final English brand and ingredient after the database checks (see pmda_name_checks).
+    The international brand is used only when it is registered for the same molecule; otherwise the romanised
+    Japanese brand. A katakana b/v, r/l misspelling of a known INN is corrected."""
+    check = check or {}
+    notes: list[str] = []
+    intl, romaji, form = _s(en.get("brand_international")), _s(en.get("brand_romaji")), _s(en.get("form"))
+    ingredient = _s(en.get("ingredient"))
+    base = romaji
+    if intl and check.get("brand_same"):
+        base = intl
+    elif intl and check.get("brand_other"):
+        notes.append(f"The AI suggested the brand '{intl}', which is registered for a different medicine; the Japanese name is romanised instead.")
+    elif intl and not romaji:
+        base = intl
+    if not base and _s(en.get("brand")):
+        base = _s(en.get("brand"))
+    brand = " ".join(x for x in (base, form) if x) or None
+    fix = _s(check.get("inn_fix"))
+    if fix and ingredient:
+        notes.append(f"Ingredient spelling corrected from '{ingredient}' to '{fix}' (katakana does not distinguish b/v, r/l).")
+        ingredient = fix
+    return brand, ingredient, notes
+
+
+def build_row(raw: dict[str, Any], en: dict[str, Any], model: str, check: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """fda_drugs row from a Japanese row and its English translation (None if the translation is unusable)."""
-    brand, ingredient, indication = _s(en.get("brand")), _s(en.get("ingredient")), _s(en.get("indication"))
+    brand, ingredient, notes = resolve_names(en, check)
+    indication = _s(en.get("indication"))
     if not brand or not ingredient:
         return None
     tags = [t for t, on in (("Orphan drug", raw["orphan"]), ("SAKIGAKE", raw["sakigake"]),
@@ -188,6 +219,7 @@ def build_row(raw: dict[str, Any], en: dict[str, Any], model: str) -> dict[str, 
         f"Japanese source — 販売名: {' / '.join(raw['products_jp'][:4])}; 成分名: {raw['ingredient_jp']}; "
         f"会社名: {raw['company_jp'] or '—'}; 効能・効果等: {re.sub(r'\s+', ' ', raw['indication_jp'])[:600]}",
     ]
+    flags += notes
     if change:
         flags.append("Partial change approval: a new indication, dosage or formulation for an already approved product.")
     if raw["off_label"]:
