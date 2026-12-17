@@ -160,6 +160,9 @@ export function DrugIntelligence() {
                             {d.orphan && <span className="ml-1.5 rounded bg-violet-100 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-violet-800">Orphan</span>}
                           </p>
                           <p className="text-[11px] text-ink-soft">{d.application_number}{d.manufacturer ? ` · ${d.manufacturer}` : ""}</p>
+                          {d.application_number?.startsWith("PMDA-JP-") && (
+                            <Badge tone="amber" className="mt-1" title="From PMDA's Japanese approval list; name, ingredient and indication translated by AI. Check the PMDA source.">Translated from Japanese</Badge>
+                          )}
                           <AlsoApproved items={d.also_approved} className="mt-1" />
                         </Td>
                         <Td className="max-w-[240px] text-ink-muted"><span className="line-clamp-2">{d.active_ingredient || d.generic_name || "—"}</span></Td>

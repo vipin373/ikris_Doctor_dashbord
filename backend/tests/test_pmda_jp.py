@@ -1,0 +1,82 @@
+"""PMDA Japanese approval list: parsing, translation handling, de-duplication against the English list."""
+import asyncio
+import io
+
+import openpyxl
+
+from app.services import pmda_jp
+
+
+def _xlsx(rows):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "承認品目11月分"
+    ws.append(["承認品目一覧（新医薬品：2026年11月)"])
+    ws.append([])
+    ws.append(["分野", "承認日", "No.", "販売名", "承認", "成分名", "効能・効果等"])
+    for r in rows:
+        ws.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_dates_in_all_pmda_formats():
+    assert pmda_jp.parse_date("2026.5.11") == "2026-05-11"
+    assert pmda_jp.parse_date("R8.9.16") == "2026-09-16"      # Reiwa 8
+    assert pmda_jp.parse_date("46342") == "2026-11-16"        # Excel serial
+    assert pmda_jp.parse_date(46360) == "2026-12-04"
+    assert pmda_jp.parse_date("分野") is None
+
+
+def test_rows_from_the_japanese_excel():
+    content = _xlsx([
+        ["抗悪", "R8.11.16", "3", "ヘルネクシオス錠60 mg\n(日本ベーリンガーインゲルハイム㈱、1010701022853)", "一\u3000変", "ゾンゲルチニブ",
+         "HER2遺伝子変異陽性の非小細胞肺癌を効能・効果とする新効能医薬品\n【希少疾病用医薬品】"],
+        ["", "46360", "1", "ビクレンボ配合錠\n(ギリアド・サイエンシズ㈱、9010401102864)", "承\u3000認", "ビクテグラビルナトリウム／レナカパビルナトリウム",
+         "HIV-1感染症を効能・効果とする新医療用配合剤"],
+        ["", "", None, "\n", "", "", ""],
+    ])
+    rows = pmda_jp.jp_rows(content, 2026, "https://www.pmda.go.jp/x.html")
+    assert [r["application_number"] for r in rows] == ["PMDA-JP-20261116-3", "PMDA-JP-20261204-1"]
+    a, b = rows
+    assert a["company_jp"] == "日本ベーリンガーインゲルハイム㈱" and a["orphan"] and not a["new_approval"]
+    assert b["field"] == "抗悪"            # carried down from the row above
+    assert b["new_approval"] and b["brand_jp"] == "ビクレンボ配合錠"
+
+
+def test_year_pages_and_excel_link():
+    html = ('<a href="/review-services/drug-reviews/review-information/p-drugs/0040.html">2026年度</a>'
+            '<a href="/review-services/drug-reviews/review-information/p-drugs/0039.html">2025年度</a>')
+    assert [fy for fy, _ in pmda_jp.year_pages(html)] == [2026, 2025]
+    assert pmda_jp.xlsx_link('<a href="/files/000281578.xlsx">別表</a>') == "https://www.pmda.go.jp/files/000281578.xlsx"
+
+
+def test_translated_row_keeps_japanese_source_and_is_flagged():
+    raw = pmda_jp.jp_rows(_xlsx([["抗悪", "R8.11.16", "11", "ジャイパーカ錠 50 mg\n(日本イーライリリー㈱、3140001012176)", "一\u3000変",
+                                   "ピルトブルチニブ", "慢性リンパ性白血病を効能・効果とする新効能医薬品"]]), 2026, "u")[0]
+    en = pmda_jp.parse_translation('```json\n{"rows":[{"id":"PMDA-JP-20261116-11","brand":"Jaypirca Tablets 50 mg",'
+                                   '"ingredient":"pirtobrutinib","company":"Eli Lilly Japan K.K.",'
+                                   '"indication":"Chronic lymphocytic leukemia","approval_type":"New indication"}]}\n```')
+    row = pmda_jp.build_row(raw, en["PMDA-JP-20261116-11"], "test-model")
+    assert row["drug_name"] == "Jaypirca Tablets 50 mg" and row["active_ingredient"] == "pirtobrutinib"
+    assert row["fda_status"] == "Approved (partial change)" and row["approval_date"] == "2026-11-16"
+    assert row["classification"]["department"] == "ONCOLOGY"
+    assert any("translated from Japanese by AI" in f for f in row["review_flags"])
+    assert any("ピルトブルチニブ" in f for f in row["review_flags"])       # original text kept
+    assert "translated" in row["fda_source"]
+    assert pmda_jp.build_row(raw, {"brand": None, "ingredient": "x"}, "m") is None   # nothing invented
+
+
+def test_english_upload_reuses_the_japanese_record():
+    from app.api.regulators import _reuse_jp_records
+
+    class DB:
+        async def rpc(self, fn, args):
+            assert fn == "pmda_jp_matches"
+            return [{"application_number": "PMDA-20261116-5-JAYPIRCA", "jp_application_number": "PMDA-JP-20261116-11"}]
+
+    rows = [{"application_number": "PMDA-20261116-5-JAYPIRCA", "approval_date": "2026-11-16", "active_ingredient": "Pirtobrutinib"},
+            {"application_number": "PMDA-20261116-6-OTHER", "approval_date": "2026-11-16", "active_ingredient": "x"}]
+    asyncio.run(_reuse_jp_records(DB(), rows))
+    assert [r["application_number"] for r in rows] == ["PMDA-JP-20261116-11", "PMDA-20261116-6-OTHER"]
