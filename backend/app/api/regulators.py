@@ -8,6 +8,7 @@ with the same doctor matching, templates, campaigns and sending as FDA.
 from __future__ import annotations
 
 import asyncio
+import os
 import json
 import time
 from datetime import datetime, timedelta, timezone
@@ -336,6 +337,9 @@ async def _pmda_web_continue(db: PostgREST, run_id: str, request: Request, user:
 async def pmda_web_sync(body: PmdaWebIn, request: Request, user: CurrentUser = Depends(require_admin)):
     """Admin button: read PMDA's Japanese list of approved new drugs and add the approvals newer than the English list.
     First call downloads and returns a run_id; call again with that run_id until done (AI translation in batches)."""
+    if os.environ.get("VERCEL_ENV") == "preview":
+        raise HTTPException(409, "This is the test site, which shares the live database: the PMDA sync would add the records to the "
+                                 "live dashboard too. It runs on the live site once the change is released.")
     db = user.db()
     if not body.run_id:
         return await _pmda_web_start(db)
