@@ -179,7 +179,35 @@ def _s(v: Any) -> str | None:
     return v or None
 
 
-def resolve_names(en: dict[str, Any], check: dict[str, Any] | None) -> tuple[str | None, str | None, list[str]]:
+def _skeleton(word: str) -> str:
+    """Consonant skeleton that survives katakana: 'Herunekushiosu' and 'Hernexeos' both give 'rnks'."""
+    w = (word or "").lower()
+    for a, b in (("ph", "f"), ("th", "t"), ("sh", "s"), ("ch", "t"), ("ts", "t"), ("x", "ks"), ("c", "k"), ("q", "k"),
+                 ("l", "r"), ("v", "b"), ("j", "g"), ("z", "s")):
+        w = w.replace(a, b)
+    w = re.sub(r"[^a-z]", "", w)
+    w = re.sub(r"[aeiouyhw]", "", w)
+    return re.sub(r"(.)\1+", r"\1", w)
+
+
+def brand_like_romaji(romaji: str | None, brands: list[str] | None) -> str | None:
+    """Among brands registered for the SAME molecule, the one that sounds like the romanised Japanese name."""
+    from difflib import SequenceMatcher
+    target = _skeleton(romaji or "")
+    if len(target) < 3:
+        return None
+    best, score = None, 0.0
+    for b in brands or []:
+        sk = _skeleton(b)
+        if len(sk) < 3:
+            continue
+        r = SequenceMatcher(None, target, sk).ratio()
+        if r > score:
+            best, score = b, r
+    return best if score >= 0.75 else None
+
+
+def resolve_names(en: dict[str, Any], check: dict[str, Any] | None, brand_jp: str = "") -> tuple[str | None, str | None, list[str]]:
     """Final English brand and ingredient after the database checks (see pmda_name_checks).
     The international brand is used only when it is registered for the same molecule; otherwise the romanised
     Japanese brand. A katakana b/v, r/l misspelling of a known INN is corrected."""
@@ -194,6 +222,16 @@ def resolve_names(en: dict[str, Any], check: dict[str, Any] | None) -> tuple[str
         notes.append(f"The AI suggested the brand '{intl}', which is registered for a different medicine; the Japanese name is romanised instead.")
     elif intl and not romaji:
         base = intl
+    if base == romaji and romaji:
+        like = brand_like_romaji(romaji, check.get("brands"))
+        if like:
+            base = like
+            generic = like.lower() == ((ingredient or "").split() or [""])[0].lower()
+            if generic and "BS" in brand_jp.upper():
+                base += " BS"
+            notes.append(f"Brand '{like}' taken from an existing record with the same ingredient (Japanese name romanised: {romaji}).")
+            if generic and "「" in brand_jp and _s(en.get("company")):
+                form = f"{form or ''} ({_s(en.get('company'))})".strip()
     if not base and _s(en.get("brand")):
         base = _s(en.get("brand"))
     brand = " ".join(x for x in (base, form) if x) or None
@@ -206,7 +244,7 @@ def resolve_names(en: dict[str, Any], check: dict[str, Any] | None) -> tuple[str
 
 def build_row(raw: dict[str, Any], en: dict[str, Any], model: str, check: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """fda_drugs row from a Japanese row and its English translation (None if the translation is unusable)."""
-    brand, ingredient, notes = resolve_names(en, check)
+    brand, ingredient, notes = resolve_names(en, check, raw.get("brand_jp") or "")
     indication = _s(en.get("indication"))
     if not brand or not ingredient:
         return None

@@ -116,3 +116,20 @@ def test_cut_off_ai_reply_is_retried_in_smaller_calls(monkeypatch):
     content, _model = asyncio.run(regulators._translate(batch))
     got = pmda_jp.parse_translation(content)
     assert len(got) == 5 and [len(c) for c in calls] == [5, 3, 2]
+
+
+def test_romanised_name_is_replaced_by_the_same_molecule_brand_that_sounds_alike():
+    en = {"brand_romaji": "Herunekushiosu", "brand_international": None, "form": "Tablets 60 mg", "ingredient": "zongertinib"}
+    brand, _, notes = pmda_jp.resolve_names(en, {"brands": ["Hernexeos"]})
+    assert brand == "Hernexeos Tablets 60 mg" and notes
+    # a same-molecule brand that does not sound alike is not used
+    brand, _, _ = pmda_jp.resolve_names({"brand_romaji": "Usutekinumabu", "form": "BS", "ingredient": "ustekinumab"},
+                                        {"brands": ["Stelara"]})
+    assert brand == "Usutekinumabu BS"
+
+
+def test_biosimilar_and_branded_generic_keep_their_markers():
+    en = {"brand_romaji": "Usutekinumabu", "form": "Subcutaneous Injection 45 mg Syringe", "ingredient": "ustekinumab (genetical recombination)",
+          "company": "Meiji Seika Pharma Co., Ltd."}
+    brand, _, _ = pmda_jp.resolve_names(en, {"brands": ["Ustekinumab", "Stelara"]}, "ウステキヌマブBS皮下注45 mgシリンジ「明治」")
+    assert brand == "Ustekinumab BS Subcutaneous Injection 45 mg Syringe (Meiji Seika Pharma Co., Ltd.)"
