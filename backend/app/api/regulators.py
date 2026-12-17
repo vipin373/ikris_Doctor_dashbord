@@ -8,6 +8,7 @@ with the same doctor matching, templates, campaigns and sending as FDA.
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -246,6 +247,27 @@ async def _pmda_web_start(db: PostgREST) -> dict:
     return {"run_id": run_id, "done": False, "found": len(rows), "remaining": len(pending), "english_until": cutoff}
 
 
+async def _translate(batch: list[dict]) -> tuple[str, str]:
+    """AI translation of a batch; rows missing from a cut-off or malformed reply are retried in smaller calls.
+    Returns (combined JSON text, model)."""
+    started = time.monotonic()
+    content, _usage, model = await _chat(pmda_jp.TRANSLATE_SYSTEM, pmda_jp.translation_input(batch), max_tokens=4000)
+    got = pmda_jp.parse_translation(content)
+    missing = [r for r in batch if not (got.get(r["application_number"]) or {}).get("ingredient")]
+    for i in range(0, len(missing), 3):
+        if time.monotonic() - started > 25:   # stay inside the 60 s function limit; the rest is reported as not translated
+            break
+        part = missing[i:i + 3]
+        try:
+            more, _u, model = await _chat(pmda_jp.TRANSLATE_SYSTEM, pmda_jp.translation_input(part), max_tokens=2500)
+            got.update(pmda_jp.parse_translation(more))
+        except ProviderNotConfigured:
+            raise
+        except Exception:  # noqa: BLE001 - those rows are reported as not translated
+            pass
+    return json.dumps({"rows": list(got.values())}, ensure_ascii=False), model
+
+
 async def _translate_checks(db: PostgREST, content: str, errors: list[str]) -> tuple[dict, dict]:
     english = pmda_jp.parse_translation(content)
     checks: dict[str, dict] = {}
@@ -273,7 +295,7 @@ async def _pmda_web_continue(db: PostgREST, run_id: str, request: Request, user:
     while pending and time.monotonic() - started < PMDA_WEB_START_ANOTHER:
         batch, pending = pending[:PMDA_WEB_BATCH], pending[PMDA_WEB_BATCH:]
         try:
-            content, _usage, model = await _chat(pmda_jp.TRANSLATE_SYSTEM, pmda_jp.translation_input(batch), max_tokens=3500)
+            content, model = await _translate(batch)
         except ProviderNotConfigured as exc:
             await _run_update(db, run_id, status="FAILED", finished=True, errors=[str(exc)])
             raise HTTPException(503, "AI translation is not configured on the server (OPENROUTER_API_KEY).") from exc
@@ -334,7 +356,7 @@ async def pmda_translate_preview(body: PmdaPreviewIn, user: CurrentUser = Depend
     if not batch or any(not need <= set(r) for r in batch):
         raise HTTPException(400, "Send rows as produced by the PMDA list parser.")
     try:
-        content, _usage, model = await _chat(pmda_jp.TRANSLATE_SYSTEM, pmda_jp.translation_input(batch), max_tokens=3500)
+        content, model = await _translate(batch)
     except ProviderNotConfigured as exc:
         raise HTTPException(503, "AI translation is not configured on the server (OPENROUTER_API_KEY).") from exc
     errors: list[str] = []

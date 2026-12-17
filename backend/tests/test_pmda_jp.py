@@ -95,3 +95,24 @@ def test_wrong_international_brand_is_not_used_and_inn_spelling_is_fixed():
     _, ingredient, notes = pmda_jp.resolve_names({"brand_romaji": "Ozeifuru", "ingredient": "obepolexton"},
                                                  {"inn_fix": "oveporexton"})
     assert ingredient == "oveporexton" and any("corrected" in n for n in notes)
+
+
+def test_cut_off_ai_reply_is_retried_in_smaller_calls(monkeypatch):
+    import json as _json
+    from app.api import regulators
+
+    calls = []
+
+    async def fake_chat(system, user, max_tokens=1200):
+        ids = [r["id"] for r in _json.loads(user)]
+        calls.append(ids)
+        if len(calls) == 1:
+            return '{"rows": [{"id": "%s", "ingredient": "a"}' % ids[0], None, "m"   # cut off: invalid JSON
+        return _json.dumps({"rows": [{"id": i, "ingredient": "x"} for i in ids]}), None, "m"
+
+    monkeypatch.setattr(regulators, "_chat", fake_chat)
+    batch = [{"application_number": f"PMDA-JP-20261116-{n}", "brand_jp": "b", "ingredient_jp": "i", "company_jp": None,
+              "indication_jp": "x"} for n in range(5)]
+    content, _model = asyncio.run(regulators._translate(batch))
+    got = pmda_jp.parse_translation(content)
+    assert len(got) == 5 and [len(c) for c in calls] == [5, 3, 2]
