@@ -122,10 +122,13 @@ def test_romanised_name_is_replaced_by_the_same_molecule_brand_that_sounds_alike
     en = {"brand_romaji": "Herunekushiosu", "brand_international": None, "form": "Tablets 60 mg", "ingredient": "zongertinib"}
     brand, _, notes = pmda_jp.resolve_names(en, {"brands": ["Hernexeos"]})
     assert brand == "Hernexeos Tablets 60 mg" and notes
-    # a same-molecule brand that does not sound alike is not used
-    brand, _, _ = pmda_jp.resolve_names({"brand_romaji": "Usutekinumabu", "form": "BS", "ingredient": "ustekinumab"},
+    # a same-molecule brand that does not sound alike is not used (the INN is, because the name is the INN)
+    brand, _, _ = pmda_jp.resolve_names({"brand_romaji": "Usutekinumabu", "form": "Injection", "ingredient": "ustekinumab"},
                                         {"brands": ["Stelara"]})
-    assert brand == "Usutekinumabu BS"
+    assert brand == "Ustekinumab Injection"
+    brand, _, _ = pmda_jp.resolve_names({"brand_romaji": "Ozeifuru", "form": "Tablets", "ingredient": "oveporexton"},
+                                        {"brands": ["Stelara"]})
+    assert brand == "Ozeifuru Tablets"
 
 
 def test_biosimilar_and_branded_generic_keep_their_markers():
@@ -133,3 +136,10 @@ def test_biosimilar_and_branded_generic_keep_their_markers():
           "company": "Meiji Seika Pharma Co., Ltd."}
     brand, _, _ = pmda_jp.resolve_names(en, {"brands": ["Ustekinumab", "Stelara"]}, "ウステキヌマブBS皮下注45 mgシリンジ「明治」")
     assert brand == "Ustekinumab BS Subcutaneous Injection 45 mg Syringe (Meiji Seika Pharma Co., Ltd.)"
+
+
+def test_generic_named_product_uses_the_inn_not_romaji():
+    en = {"brand_romaji": "Pegufirugurasuchimu", "form": "Subcutaneous Injection 3.6 mg", "ingredient": "pegfilgrastim (genetical recombination)",
+          "company": "GC Biopharma"}
+    brand, _, _ = pmda_jp.resolve_names(en, {"brands": ["Neulasta"]}, "ペグフィルグラスチムBS皮下注3.6 mg「GRP」")
+    assert brand.startswith("Pegfilgrastim BS Subcutaneous Injection 3.6 mg")

@@ -223,7 +223,8 @@ def resolve_names(en: dict[str, Any], check: dict[str, Any] | None, brand_jp: st
     elif intl and not romaji:
         base = intl
     if base == romaji and romaji:
-        like = brand_like_romaji(romaji, check.get("brands"))
+        inn_word = ((ingredient or "").split() or [""])[0]
+        like = brand_like_romaji(romaji, list(check.get("brands") or []) + ([inn_word.capitalize()] if len(inn_word) > 3 else []))
         if like:
             base = like
             generic = like.lower() == ((ingredient or "").split() or [""])[0].lower()
