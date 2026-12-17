@@ -246,6 +246,20 @@ async def _pmda_web_start(db: PostgREST) -> dict:
     return {"run_id": run_id, "done": False, "found": len(rows), "remaining": len(pending), "english_until": cutoff}
 
 
+async def _translate_checks(db: PostgREST, content: str, errors: list[str]) -> tuple[dict, dict]:
+    english = pmda_jp.parse_translation(content)
+    checks: dict[str, dict] = {}
+    try:
+        found = await db.rpc("pmda_name_checks", {"p_rows": [
+            {"id": k, "brand": v.get("brand_international") or "", "ingredient": v.get("ingredient") or ""}
+            for k, v in english.items()]})
+        checks = {c["id"]: c for c in found or []}
+    except Exception as exc:  # noqa: BLE001 - without the check, only romanised brands are used
+        errors.append(f"Name check unavailable: {str(exc)[:80]}")
+        english = {k: {**v, "brand_international": None} for k, v in english.items()}
+    return english, checks
+
+
 async def _pmda_web_continue(db: PostgREST, run_id: str, request: Request, user: CurrentUser) -> dict:
     runs, _ = await db.select("fda_sync_runs", {"id": f"eq.{run_id}", "regulator": "eq.PMDA", "select": "id,status,cursor"})
     if not runs or runs[0]["status"] != "RUNNING":
@@ -267,16 +281,7 @@ async def _pmda_web_continue(db: PostgREST, run_id: str, request: Request, user:
             errors += [f"{r['brand_jp']} ({r['approval_date']}): translation failed ({str(exc)[:80]})" for r in batch]
             failed += [r["application_number"] for r in batch]
             continue
-        english = pmda_jp.parse_translation(content)
-        checks: dict[str, dict] = {}
-        try:
-            found = await db.rpc("pmda_name_checks", {"p_rows": [
-                {"id": k, "brand": v.get("brand_international") or "", "ingredient": v.get("ingredient") or ""}
-                for k, v in english.items()]})
-            checks = {c["id"]: c for c in found or []}
-        except Exception as exc:  # noqa: BLE001 - without the check, only romanised brands are used
-            errors.append(f"Name check unavailable: {str(exc)[:80]}")
-            english = {k: {**v, "brand_international": None} for k, v in english.items()}
+        english, checks = await _translate_checks(db, content, errors)
         rows = []
         for raw in batch:
             row = pmda_jp.build_row(raw, english.get(raw["application_number"]) or {}, model, checks.get(raw["application_number"]))
@@ -313,3 +318,31 @@ async def pmda_web_sync(body: PmdaWebIn, request: Request, user: CurrentUser = D
     if not body.run_id:
         return await _pmda_web_start(db)
     return await _pmda_web_continue(db, body.run_id, request, user)
+
+
+class PmdaPreviewIn(BaseModel):
+    rows: list[dict[str, Any]]
+
+
+@router.post("/pmda/translate-preview")
+async def pmda_translate_preview(body: PmdaPreviewIn, user: CurrentUser = Depends(require_admin)):
+    """Translate and check up to 8 Japanese-list rows (as parsed by pmda_jp.jp_rows) and return the records
+    that would be written. Writes nothing and downloads nothing; for reviewing a sync before it is saved."""
+    batch = body.rows[:8]
+    need = {"application_number", "approval_date", "brand_jp", "products_jp", "company_jp", "ingredient_jp", "indication_jp",
+            "new_approval", "orphan", "sakigake", "off_label", "field", "page_url"}
+    if not batch or any(not need <= set(r) for r in batch):
+        raise HTTPException(400, "Send rows as produced by the PMDA list parser.")
+    try:
+        content, _usage, model = await _chat(pmda_jp.TRANSLATE_SYSTEM, pmda_jp.translation_input(batch), max_tokens=3500)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(503, "AI translation is not configured on the server (OPENROUTER_API_KEY).") from exc
+    errors: list[str] = []
+    english, checks = await _translate_checks(user.db(), content, errors)
+    out = []
+    for raw in batch:
+        en = english.get(raw["application_number"]) or {}
+        row = pmda_jp.build_row(raw, en, model, checks.get(raw["application_number"]))
+        out.append({"application_number": raw["application_number"], "raw": {k: raw[k] for k in ("brand_jp", "ingredient_jp", "company_jp")},
+                    "ai": en, "check": checks.get(raw["application_number"]), "row": row})
+    return {"model": model, "items": out, "errors": errors}
