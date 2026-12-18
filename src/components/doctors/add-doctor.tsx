@@ -109,7 +109,7 @@ export function AddDoctorButton({ department, subDepartment }: { department?: De
           <div>
             <Label htmlFor="ad-sub">Sub-department</Label>
             <Select id="ad-sub" value={f.sub_department} onChange={set("sub_department")} disabled={!dept}>
-              <option value="">—</option>
+              <option value="">{facets ? "—" : "Loading…"}</option>
               {subs.map((s) => <option key={s} value={s}>{s}</option>)}
               {f.sub_department && f.sub_department !== OTHER && !subs.includes(f.sub_department) && (
                 <option value={f.sub_department}>{f.sub_department}</option>
