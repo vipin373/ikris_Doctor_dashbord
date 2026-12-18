@@ -111,6 +111,18 @@ def _first(values: Any) -> str | None:
     return str(values).strip() if values else None
 
 
+def pick_manufacturer(sponsor: str | None, label_manufacturer: str | None) -> str | None:
+    """The company's full name from the FDA label (e.g. 'Elevar Therapeutics, Inc.') when it is the same company as the
+    Drugs@FDA sponsor ('ELEVAR'); otherwise the sponsor, since a label can be a distributor's or a repackager's."""
+    full = _titlecase(label_manufacturer)
+    if not full:
+        return sponsor
+    if not sponsor:
+        return full
+    words = [w for w in re.findall(r"[a-z0-9]+", sponsor.lower()) if len(w) > 2]
+    return full if words and words[0] in full.lower() else sponsor
+
+
 def _titlecase(text: str | None) -> str | None:
     if not text:
         return None
@@ -212,7 +224,7 @@ def build_drug(app_no: str, label: dict[str, Any], app: dict[str, Any]) -> dict[
         "brand_name": _titlecase(brand),
         "generic_name": generic,
         "active_ingredient": app.get("active_ingredient") or label.get("substance"),
-        "manufacturer": app.get("sponsor") or _titlecase(label.get("manufacturer")),
+        "manufacturer": pick_manufacturer(app.get("sponsor"), label.get("manufacturer")),
         "dosage_form": app.get("dosage_form"),
         "strength": app.get("strength"),
         "route": app.get("route") or label.get("route"),
@@ -262,11 +274,13 @@ async def run_sync_chunk(
     """Process label pages until the time budget is used. Returns progress."""
     started = time.monotonic()
     if run is None:
-        cursor = {"streams": build_streams(since if mode == "INCREMENTAL" else None), "i": 0, "seen": {}}
+        cursor = {"streams": build_streams(since if mode == "INCREMENTAL" else None), "i": 0, "seen": {}, "mode": mode}
         run_id = await store.save_run({"mode": mode, "trigger": trigger, "cursor": cursor})
         run = {"id": run_id, "cursor": cursor}
     run_id = run["id"]
     cursor = run["cursor"]
+    # a continued run keeps its own mode; runs started before the mode was stored count as incremental
+    mode = cursor.get("mode") or "INCREMENTAL"
     totals = {"new": 0, "updated": 0, "unchanged": 0, "failed": 0, "fetched": 0}
     errors: list[str] = []
     source_updated: str | None = None
@@ -304,7 +318,7 @@ async def run_sync_chunk(
                         continue
                     if app_no not in by_app or (by_app[app_no].get("effective_time") or "") < eff:
                         by_app[app_no] = lb
-            if by_app and store.known_labels:
+            if by_app and store.known_labels and mode != "FULL":
                 try:
                     known = await store.known_labels(list(by_app))
                 except Exception as exc:  # the check is only an optimisation

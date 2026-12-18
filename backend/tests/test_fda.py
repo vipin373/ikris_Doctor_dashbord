@@ -72,7 +72,7 @@ def test_build_drug_from_fda_records():
     assert lb["indication_full"].startswith("MEKINIST is indicated")
     d = fda_service.build_drug("NDA204114", lb, fda_service.application_summary(APP))
     assert d["approval_date"] == "2013-05-29" and d["latest_action_date"] == "2024-03-01"
-    assert d["fda_status"] == "Approved" and d["manufacturer"] == "Novartis"
+    assert d["fda_status"] == "Approved" and d["manufacturer"] == "Novartis Pharmaceuticals Corporation"   # full name from the label
     assert d["drug_name"] == "Mekinist" and d["generic_name"] == "Trametinib"
     assert d["drugs_at_fda_url"].endswith("ApplNo=204114")
     assert d["classification"]["department"] == "ONCOLOGY"
@@ -360,12 +360,59 @@ def test_sync_skips_labels_already_stored_without_calling_drugs_at_fda(monkeypat
 
     async def known_same(apps):
         return {"NDA204114": stored}
-    res = asyncio.run(fda_service.run_sync_chunk(fda_service.SyncStore(write, save, known_labels=known_same), None, budget_seconds=5))
+    res = asyncio.run(fda_service.run_sync_chunk(fda_service.SyncStore(write, save, known_labels=known_same), None,
+                                                 mode="INCREMENTAL", budget_seconds=5))
     assert res["unchanged"] == 1 and not written and calls == ["label"]   # no Drugs@FDA call, no write
 
     calls.clear()
 
     async def known_older(apps):
         return {"NDA204114": "2001-01-01"}
-    res = asyncio.run(fda_service.run_sync_chunk(fda_service.SyncStore(write, save, known_labels=known_older), None, budget_seconds=5))
+    res = asyncio.run(fda_service.run_sync_chunk(fda_service.SyncStore(write, save, known_labels=known_older), None,
+                                                 mode="INCREMENTAL", budget_seconds=5))
     assert [d["application_number"] for d in written] == ["NDA204114"] and "drugsfda" in calls
+
+
+# ---------------------------------------------------------------- full company name, full date, prescribing information
+def test_full_company_name_from_the_label_when_same_company():
+    assert fda_service.pick_manufacturer("Elevar", "Elevar Therapeutics, Inc.") == "Elevar Therapeutics, Inc."
+    assert fda_service.pick_manufacturer("Merck Sharp Dohme", "Merck Sharp & Dohme LLC") == "Merck Sharp & Dohme LLC"
+    # a repackager's label is not the sponsor's name
+    assert fda_service.pick_manufacturer("Taiho Oncology", "A-S Medication Solutions") == "Taiho Oncology"
+    assert fda_service.pick_manufacturer(None, "ELEVAR THERAPEUTICS INC") == "Elevar Therapeutics Inc"
+    assert fda_service.pick_manufacturer("Elevar", None) == "Elevar"
+
+
+def test_kol_fields_full_date_and_prescribing_information_link():
+    from app.services.message_render import kol_fields
+    f = kol_fields({"regulator": "FDA", "approval_date": "2026-09-23", "generic_name": "lirafugratinib",
+                    "label_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=x",
+                    "drugs_at_fda_url": "https://www.accessdata.fda.gov/x"})
+    assert f["approval_text"] == "USFDA approved on 23 September 2026"
+    assert f["read_link"].startswith("https://dailymed.")
+    assert "(READ)" not in f["mechanism"]
+
+
+def test_full_recheck_does_not_skip_stored_labels(monkeypatch):
+    calls = []
+
+    async def fake_get(client, endpoint, search, limit, skip=0):
+        calls.append(endpoint)
+        if endpoint == "label":
+            return {"meta": {"results": {"total": 1}}, "results": [LABEL] if skip == 0 else []}
+        return {"results": [APP]}
+
+    monkeypatch.setattr(fda_service, "fda_get", fake_get)
+    monkeypatch.setattr(fda_service, "build_streams", lambda since=None: [{"q": "x", "skip": 0, "total": None}])
+
+    async def write(drugs, d):
+        return {"new": 0, "updated": len(drugs), "unchanged": 0}
+
+    async def save(run):
+        return "run-1"
+
+    async def known(apps):
+        return {"NDA204114": fda_service._fda_date(LABEL["effective_time"])}
+    res = asyncio.run(fda_service.run_sync_chunk(fda_service.SyncStore(write, save, known_labels=known), None,
+                                                 mode="FULL", budget_seconds=5))
+    assert res["updated"] == 1 and "drugsfda" in calls   # re-read so changed fields (e.g. company name) reach the record

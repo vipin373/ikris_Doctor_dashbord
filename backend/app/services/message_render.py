@@ -35,11 +35,11 @@ VARIABLES: list[tuple[str, str, str]] = [
     ("regulator_name", "FDA", "Regulator full name, e.g. European Medicines Agency"),
     ("approval_region", "FDA", "Where it is approved: USA, European Union or Japan"),
     ("manufacturer", "FDA", "Manufacturer / applicant (FDA)"),
-    ("approval_text", "FDA", "Approval line, e.g. USFDA approved in 2022 / EMA authorised in 2024"),
+    ("approval_text", "FDA", "Approval line with the full date, e.g. USFDA approved on 23 September 2026"),
     ("approval_year", "FDA", "Year of approval"),
     ("dosage", "FDA", "Dosage form, route and strength from the record (or a pointer to the prescribing information)"),
     ("mechanism", "FDA", "Pharmacologic class / mechanism from the record (or a pointer to the prescribing information)"),
-    ("read_link", "FDA", "READ link: the official FDA / EMA / PMDA page for the drug"),
+    ("read_link", "FDA", "Link to the full prescribing information (FDA: DailyMed label; EMA: EPAR product information; PMDA: PMDA page)"),
     ("listen_link", "FDA", "LISTEN link: page that reads the drug summary aloud"),
     ("sender_name", "Sender", "Sender name"),
     ("sender_phone", "Sender", "Sender phone"),
@@ -140,7 +140,16 @@ def clean_label_text(t: str | None) -> str | None:
 
 _APPROVAL_WORD = {"FDA": "USFDA approved", "EMA": "EMA authorised", "PMDA": "PMDA (Japan) approved"}
 _SPOKEN_WORD = {"FDA": "approved by USFDA", "EMA": "authorised by EMA", "PMDA": "approved by PMDA in Japan"}
-_PI = "Refer to the full prescribing information (READ)."
+_PI = "Refer to the full prescribing information."
+
+
+def _long_date(value: str | None) -> str | None:
+    """'2026-09-23' -> '23 September 2026'."""
+    try:
+        d = date.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        return None
+    return f"{d.day} {d.strftime('%B')} {d.year}"
 
 
 def _title(s: str | None) -> str:
@@ -156,13 +165,14 @@ def kol_fields(drug: dict) -> dict[str, str | None]:
     from ..core.config import get_settings
     reg = (drug.get("regulator") or "FDA").upper()
     year = (drug.get("approval_date") or "")[:4] or None
-    approval = _APPROVAL_WORD.get(reg, f"{reg} approved") + (f" in {year}" if year else "")
+    full_date = _long_date(drug.get("approval_date"))
+    approval = _APPROVAL_WORD.get(reg, f"{reg} approved") + (f" on {full_date}" if full_date else f" in {year}" if year else "")
     parts = [_title(drug.get("dosage_form")), f"route: {drug['route'].lower()}" if drug.get("route") else None,
              f"strength: {drug['strength']}" if drug.get("strength") else None]
     dosage = " · ".join(p for p in parts if p) or None
     classes = [re.sub(r"\s*\[[A-Za-z]+\]\s*$", "", c).strip() for c in (drug.get("pharm_class") or []) if c]
     mechanism = "; ".join(dict.fromkeys(c for c in classes if c)) or None
-    read = drug.get("drugs_at_fda_url") or drug.get("fda_source_url") or drug.get("label_url")
+    read = drug.get("label_url") or drug.get("drugs_at_fda_url") or drug.get("fda_source_url")
     generic = (drug.get("generic_name") or drug.get("active_ingredient") or drug.get("drug_name") or "").lower()
     brand = (drug.get("brand_name") or "").strip()
     brand = brand.upper() if brand and brand.lower() != generic else ""

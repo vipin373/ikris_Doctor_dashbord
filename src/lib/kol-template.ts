@@ -44,12 +44,27 @@ export function brandOf(d: FdaDrug): string | null {
   return b.toUpperCase();
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** '2026-09-23' -> '23 September 2026'. */
+export function longDate(iso: string | null | undefined): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+  if (!m) return null;
+  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
+}
+
 export function approvals(g: DrugGroup): { reg: RegCode; year: string | null; text: string }[] {
   return g.records.map((r) => {
     const reg = (r.regulator ?? "FDA") as RegCode;
     const year = r.approval_date ? r.approval_date.slice(0, 4) : null;
-    return { reg, year, text: `${REG_TEXT[reg]}${year ? ` in ${year}` : ""}` };
+    const full = longDate(r.approval_date);
+    return { reg, year, text: `${REG_TEXT[reg]}${full ? ` on ${full}` : year ? ` in ${year}` : ""}` };
   });
+}
+
+/** Company as recorded ('Elevar Therapeutics, Inc.'); only an all-capitals name is put in title case. */
+function companyText(c: string): string {
+  return c === c.toUpperCase() ? titleCase(c) : c;
 }
 
 function strengthForm(d: FdaDrug): string {
@@ -86,10 +101,30 @@ function companyOf(g: DrugGroup): string | null {
 }
 export function readUrl(g: DrugGroup): string | null {
   for (const r of g.records) {
-    const u = r.drugs_at_fda_url || r.fda_source_url || r.label_url;
+    const u = r.label_url || r.drugs_at_fda_url || r.fda_source_url;
     if (u) return u;
   }
   return null;
+}
+
+const PI_LABEL: Record<RegCode, string> = {
+  FDA: "Read the full prescribing information (USFDA)",
+  EMA: "Read the product information (EMA)",
+  PMDA: "See the PMDA approval record (Japan)",
+};
+
+/** One link per regulator: FDA DailyMed label, EMA EPAR product information, PMDA page. */
+export function prescribingLinks(g: DrugGroup): { reg: RegCode; url: string; label: string }[] {
+  const seen = new Set<RegCode>();
+  const out: { reg: RegCode; url: string; label: string }[] = [];
+  for (const r of g.records) {
+    const reg = (r.regulator ?? "FDA") as RegCode;
+    const url = r.label_url || r.drugs_at_fda_url || r.fda_source_url;
+    if (!url || seen.has(reg) || !/^https:\/\//.test(url)) continue;
+    seen.add(reg);
+    out.push({ reg, url, label: PI_LABEL[reg] });
+  }
+  return out;
 }
 
 function b64url(text: string): string {
@@ -121,7 +156,7 @@ export function listenScript(g: DrugGroup, o: Pick<KolOptions, "guideline" | "di
   const mech = mechanismText(d);
   if (short) o = { guideline: "", disclaimer: "" };
   const parts = [
-    `${brand ? `${brand} is ${generic}` : cap(generic)}${sf ? ` ${sf}` : ""}${company ? ` from ${titleCase(company)}` : ""}${appr.length ? ` and was ${appr.join(" and ")}` : ""}.`,
+    `${brand ? `${brand} is ${generic}` : cap(generic)}${sf ? ` ${sf}` : ""}${company ? ` from ${companyText(company)}` : ""}${appr.length ? ` and was ${appr.join(" and ")}` : ""}.`,
     ind ? ind.replace(/\s+/g, " ") : "",
     dosageText(d) ? `It is available as ${dosageText(d)!.replace(/ · /g, ", ")}.` : "",
     mech ? `${brand ?? cap(generic)} belongs to the class: ${mech}.` : "",
@@ -157,11 +192,13 @@ export function emailHtml(g: DrugGroup, o: KolOptions): string {
   return [
     `<p>Dear Doctor,</p>`,
     `<p>We at <strong>IKRIS PHARMA</strong> are glad to present the summarized updates of recently approved novel therapies.</p>`,
-    section("Drug Name :", `<strong>${esc(brand ? `${brand}® (${generic})` : cap(generic))}</strong>${strengthForm(d) ? ` ${esc(strengthForm(d))}` : ""}${company ? `<br>Company: ${esc(titleCase(company))}` : ""}`),
+    section("Drug Name :", `<strong>${esc(brand ? `${brand}® (${generic})` : cap(generic))}</strong>${strengthForm(d) ? ` ${esc(strengthForm(d))}` : ""}${company ? `<br>Company: ${esc(companyText(company))}` : ""}`),
     section("Approvals:", approvals(g).map((a) => esc(a.text)).join("<br>")),
     section("Indications:", ind ? esc(ind) : null),
     section("Dosage:", dose ? esc(dose) : null),
     section(`What is ${esc(brand ? `${titleCase(brand)} (${generic})` : cap(generic))}`, mech ? `Pharmacologic class: ${esc(mech)}` : null),
+    section("Full prescribing information:", prescribingLinks(g)
+      .map((l) => `<a href="${esc(l.url)}" style="color:#0b63c5;text-decoration:underline">${esc(l.label)}</a>`).join("<br>") || null),
     o.guideline.trim() ? section("Guideline note:", esc(o.guideline.trim()).replace(/\n/g, "<br>")) : "",
     o.disclaimer.trim() ? section("Disclaimer:", esc(o.disclaimer.trim()).replace(/\n/g, "<br>")) : "",
     `<p style="margin-top:18px">Best Regards,<br>${esc(o.signature)}</p>`,
@@ -176,7 +213,7 @@ export function whatsappText(g: DrugGroup, o: KolOptions): string {
   const ind = indicationOf(g);
   const mech = mechanismText(d);
   const first = [
-    `*${brand ? `${brand}® (${generic})` : cap(generic)}*${strengthForm(d) ? ` ${strengthForm(d)}` : ""}${company ? ` from ${titleCase(company)}` : ""}.`,
+    `*${brand ? `${brand}® (${generic})` : cap(generic)}*${strengthForm(d) ? ` ${strengthForm(d)}` : ""}${company ? ` from ${companyText(company)}` : ""}.`,
     approvals(g).map((a) => a.text).join(", ") + ".",
     ind ? ind.replace(/\s+/g, " ") : "",
     dosageText(d) ? `Dosage: ${dosageText(d)}.` : "",
