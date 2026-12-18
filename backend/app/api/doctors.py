@@ -15,6 +15,7 @@ from ..core.config import get_settings
 from ..core.security import CurrentUser, get_current_user
 from ..core.supabase import PostgREST, ServiceUnavailable, SupabaseError
 from ..services.audit import audit
+from ..services.mapping import norm_email, norm_name, norm_phone, norm_text
 
 router = APIRouter(prefix="/api/doctors", tags=["doctors"])
 
@@ -257,6 +258,107 @@ async def get_doctor(doctor_id: str, user: CurrentUser = Depends(get_current_use
     for s in sources:
         s["source_name"] = names.get(s["spreadsheet_id"])
     return {"doctor": doctor, "sources": sources, "events": events}
+
+
+class DoctorCreate(BaseModel):
+    department: str
+    doctor_name: str
+    sub_department: str | None = None
+    qualification: str | None = None
+    specialty: str | None = None
+    category: str | None = None
+    institute: str | None = None
+    institute_address: str | None = None
+    city: str | None = None
+    state: str | None = None
+    country: str | None = None
+    contact_number: str | None = None
+    whatsapp_number: str | None = None
+    email: str | None = None
+    date_of_birth: date | None = None
+    date_of_anniversary: date | None = None
+    bdm: str | None = None
+    nsm: str | None = None
+    notes: str | None = None
+
+
+def _clean(v: str | None, limit: int = 300) -> str | None:
+    v = re.sub(r"\s+", " ", v or "").strip()
+    return v[:limit] or None
+
+
+def doctor_payload(body: DoctorCreate, user_email: str) -> dict[str, Any]:
+    """Validated, normalised record for doctor_create. Raises 422 with a message a person can act on."""
+    name = _clean(body.doctor_name, 200)
+    if not name or not norm_name(name):
+        raise HTTPException(422, "Enter the doctor's name.")
+    email = _clean(body.email, 200)
+    email_norm, issue = norm_email(email)
+    if email and issue == "email_invalid":
+        raise HTTPException(422, f"'{email}' is not a valid email address.")
+    phones = {}
+    for field, label in (("contact_number", "Mobile number"), ("whatsapp_number", "WhatsApp number")):
+        raw = _clean(getattr(body, field), 40)
+        if raw:
+            digits, problem = norm_phone(raw)
+            if problem:
+                raise HTTPException(422, f"{label} '{raw}' is not a valid phone number (10-digit Indian mobile, or with country code).")
+            phones[field] = (raw, digits)
+    phone_norm = (phones.get("whatsapp_number") or phones.get("contact_number") or (None, None))[1]
+    category = (body.category or "").strip().upper() or None
+    if category and category not in ("A", "B", "C"):
+        raise HTTPException(422, "Category must be A, B or C.")
+    for d in (body.date_of_birth, body.date_of_anniversary):
+        if d and (d.year < 1900 or d > date.today()):
+            raise HTTPException(422, "A date of birth or anniversary must be in the past.")
+    name_norm = norm_name(name)
+    if email_norm:
+        key = f"e:{email_norm}"
+    elif phone_norm:
+        key = f"p:{phone_norm}"
+    else:
+        key = f"n:{name_norm}|{norm_text(_clean(body.institute)) or ''}"
+    issues = []
+    if not email_norm and not phone_norm:
+        issues.append("no_contact")
+    return {
+        "department": body.department, "doctor_name": name, "dedupe_key": key,
+        "sub_department": _clean(body.sub_department, 80), "qualification": _clean(body.qualification, 200),
+        "specialty": _clean(body.specialty, 120), "category": category, "institute": _clean(body.institute),
+        "institute_address": _clean(body.institute_address, 500), "city": _clean(body.city, 80),
+        "state": _clean(body.state, 80), "country": _clean(body.country, 80),
+        "contact_number": (phones.get("contact_number") or (None,))[0],
+        "whatsapp_number": (phones.get("whatsapp_number") or (None,))[0],
+        "email": email_norm if email else None,
+        "date_of_birth": body.date_of_birth.isoformat() if body.date_of_birth else None,
+        "date_of_anniversary": body.date_of_anniversary.isoformat() if body.date_of_anniversary else None,
+        "bdm": _clean(body.bdm, 120), "nsm": _clean(body.nsm, 120), "notes": _clean(body.notes, 1000),
+        "email_norm": email_norm, "phone_norm": phone_norm, "name_norm": name_norm,
+        "data_issues": issues, "added_by": user_email,
+    }
+
+
+@router.post("")
+async def create_doctor(body: DoctorCreate, request: Request, user: CurrentUser = Depends(get_current_user)):
+    """Add one doctor by hand (Admin: any department; NPP / Rare Disease users: their own).
+    Returns the existing doctor instead when the same email, phone or name + hospital is already there."""
+    if body.department not in ("NPP", "RARE_DISEASES"):
+        raise HTTPException(422, "Choose the department: NPP or Rare Disease.")
+    if body.department not in user.departments:
+        raise HTTPException(403, "You can add doctors only to your own department.")
+    payload = doctor_payload(body, user.email)
+    try:
+        rows = await user.db().rpc("doctor_create", {"p": payload})
+    except SupabaseError as exc:
+        status = 403 if exc.status in (401, 403) or "cannot add" in (exc.message or "") else 400
+        raise HTTPException(status, exc.message or "Could not add the doctor") from exc
+    row = (rows or [{}])[0]
+    if not row.get("doctor_id"):
+        raise HTTPException(500, "The doctor was not saved. Try again.")
+    if row.get("created"):
+        await audit("Doctor added", user, "doctors", row["doctor_id"],
+                    {"department": body.department, "name": payload["doctor_name"]}, request)
+    return {"id": row["doctor_id"], "created": bool(row.get("created")), "existing_name": row.get("existing_name")}
 
 
 class DatesUpdate(BaseModel):

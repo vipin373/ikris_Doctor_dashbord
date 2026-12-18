@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth-provider";
+import { AddDoctorButton } from "@/components/doctors/add-doctor";
 import { DoctorDirectory } from "@/components/doctors/doctor-directory";
 import { Card } from "@/components/ui/card";
 import { EmptyState, PageHeader, Skeleton } from "@/components/ui/misc";
@@ -43,6 +44,7 @@ export function DepartmentView({ department, subSlug }: { department: Department
             ? "Oncology and Hematology doctors under the Named Patient Programme."
             : "Rare Disease doctors across every specialty tab discovered in the sheets."
         }
+        actions={<AddDoctorButton department={department} subDepartment={current?.value} />}
       />
       <div className="mb-5 flex gap-3 overflow-x-auto pb-1">
         {isLoading ? (

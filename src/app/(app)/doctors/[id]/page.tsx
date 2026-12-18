@@ -24,11 +24,15 @@ import { cn, DEPARTMENT_LABEL, formatDate, formatDateTime, formatDayMonth, ISSUE
 
 type DoctorDetail = { doctor: Doctor; sources: SourceRow[]; events: CommEvent[] };
 
+/** What an empty field says: "Not in sheet" for sheet doctors, "Not added" for doctors added in the dashboard. */
+const EmptyLabel = React.createContext("Not in sheet");
+
 function Field({ label, value }: { label: string; value?: React.ReactNode }) {
+  const empty = React.useContext(EmptyLabel);
   return (
     <div>
       <dt className="text-[11px] font-medium uppercase tracking-wide text-ink-soft">{label}</dt>
-      <dd className="mt-0.5 break-words text-sm text-ink">{value || <span className="text-ink-soft">Not in sheet</span>}</dd>
+      <dd className="mt-0.5 break-words text-sm text-ink">{value || <span className="text-ink-soft">{empty}</span>}</dd>
     </div>
   );
 }
@@ -65,9 +69,12 @@ export default function DoctorProfilePage() {
   const { doctor: d, sources, events } = data;
   const wa = whatsappLink(d.whatsapp_number || d.contact_number);
   const deptPath = d.department === "NPP" ? "/npp" : "/rare-diseases";
-  const extra = Object.entries(d.extra || {});
+  const manual = (d as { origin?: string }).origin === "manual";
+  const EXTRA_LABEL: Record<string, string> = { added_via: "Added via", added_by: "Added by", notes: "Notes" };
+  const extra = Object.entries(d.extra || {}).map(([k, v]) => [manual ? (EXTRA_LABEL[k] ?? k) : k, v] as [string, typeof v]);
 
   return (
+    <EmptyLabel.Provider value={manual ? "Not added" : "Not in sheet"}>
     <div className="space-y-5">
       <Link href="/doctors" className="inline-flex items-center gap-1 text-xs font-medium text-ink-soft hover:text-ink">
         <ArrowLeft className="h-3.5 w-3.5" /> Doctors
@@ -145,7 +152,7 @@ export default function DoctorProfilePage() {
               </dl>
               {extra.length > 0 && (
                 <div className="mt-5 border-t border-line pt-4">
-                  <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-ink-soft">Other columns from the sheet</p>
+                  <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-ink-soft">{manual ? "Added in the dashboard" : "Other columns from the sheet"}</p>
                   <dl className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3">
                     {extra.map(([k, v]) => <Field key={k} label={k} value={v} />)}
                   </dl>
@@ -221,15 +228,23 @@ export default function DoctorProfilePage() {
           </Card>
 
           <Card>
-            <CardHeader title="Source" description="Google Sheet rows behind this profile" />
+            <CardHeader title="Source" description={manual && sources.length === 0 ? "Added in the dashboard" : "Google Sheet rows behind this profile"} />
             <CardBody className="space-y-3">
               {sources.map((s, i) => <SourceCard key={i} source={s} department={d.department} />)}
-              <p className="text-[11px] text-ink-soft">Profile last synced {formatDateTime(d.last_synced_at)}</p>
+              {manual && sources.length === 0 ? (
+                <p className="text-[12px] text-ink-soft">
+                  Added in the dashboard{(d.extra as Record<string, unknown> | null)?.added_by ? ` by ${String((d.extra as Record<string, unknown>).added_by)}` : ""} on {formatDateTime(d.created_at)}.
+                  It is not in any Google Sheet; if it is added to a sheet later, the sync updates this profile.
+                </p>
+              ) : (
+                <p className="text-[11px] text-ink-soft">Profile last synced {formatDateTime(d.last_synced_at)}</p>
+              )}
             </CardBody>
           </Card>
         </div>
       </div>
     </div>
+    </EmptyLabel.Provider>
   );
 }
 
