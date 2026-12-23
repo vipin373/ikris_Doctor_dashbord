@@ -162,7 +162,7 @@ class DrugEmailIn(BaseModel):
     disclaimer: str | None = Field(None, max_length=2000)
 
 
-@router.post("/drug-email")
+@router.post("/api/fda/drug-email")
 async def drug_email_draft(body: DrugEmailIn, user: CurrentUser = Depends(get_current_user)):
     """Drug Intelligence email in the regulatory-update format, for one medicine (its FDA / EMA / PMDA records,
     the primary first). {{doctor_name}} and the hospital stay as placeholders, filled per doctor at generation."""
