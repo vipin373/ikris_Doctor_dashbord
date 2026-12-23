@@ -212,13 +212,19 @@ def build(drugs: list[dict], guideline: str | None = None, disclaimer: str | Non
                f"{kind} option for your patients" + (f" with {cond}" if cond else ""))
     out.append(f"<p>{_e(closing)}{{{{#hospital_name}}}} at {{{{hospital_name}}}}{{{{/hospital_name}}}}.</p>")
     out.append(f"<p>Best regards,<br>{_e(sender)}</p>")
-    links = " · ".join(f'<a href="{_e(p[k])}" style="color:#0b63c5">{_e(name)}</a>'
-                       for k, name in cfg["links"] if (p.get(k) or "").startswith("https://"))
-    retrieved = p.get("retrieved_at") or p.get("last_synced_at")
-    when = date.fromisoformat(str(retrieved)[:10]).strftime("%d %b %Y") if retrieved else None
-    translated = " Translated from Japanese." if (p.get("application_number") or "").startswith("PMDA-JP-") else ""
-    source = (f"Source: {_e(cfg['source'])}" + (f" ({links})" if links else "") + (f", retrieved {when}" if when else "")
-              + f".{translated} This information is intended for healthcare professionals.")
+    parts, seen = [], set()
+    for d in drugs:   # one source per regulator in the email (FDA first, then EMA / PMDA)
+        c = REG.get(d.get("regulator") or "FDA", REG["FDA"])
+        if c["source"] in seen:
+            continue
+        seen.add(c["source"])
+        links = " · ".join(f'<a href="{_e(d[k])}" style="color:#0b63c5">{_e(name)}</a>'
+                           for k, name in c["links"] if (d.get(k) or "").startswith("https://"))
+        retrieved = d.get("retrieved_at") or d.get("last_synced_at")
+        when = date.fromisoformat(str(retrieved)[:10]).strftime("%d %b %Y") if retrieved else None
+        tr = " (translated from Japanese)" if (d.get("application_number") or "").startswith("PMDA-JP-") else ""
+        parts.append(_e(c["source"]) + (f" ({links})" if links else "") + (f", retrieved {when}" if when else "") + tr)
+    source = "Source: " + "; ".join(parts) + ". This information is intended for healthcare professionals."
     if disclaimer and disclaimer.strip():
         source += " " + _e(disclaimer.strip())
     out.append(f'<p style="margin-top:18px;font-size:12px;color:#555">{source}</p>')
