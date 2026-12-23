@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 from datetime import datetime, timezone
 from typing import Any, Literal
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field, model_validator
 from ..core.config import get_settings
 from ..core.security import CurrentUser, get_current_user, require_admin
 from ..core.supabase import PostgREST, SupabaseError
-from ..services import bulk_import, cdsco_service, fda_service, kegg_service
+from ..services import bulk_import, cdsco_service, drug_email, fda_service, kegg_service
 from ..services.regulators import REGULATOR_PATTERN
 from ..services import ai_message_service as ai
 from ..services.audit import audit
@@ -153,6 +154,27 @@ async def get_drug(drug_id: str, user: CurrentUser = Depends(get_current_user)):
     drug.pop("molecule_key", None)
     await attach_other_approvals(db, [drug])
     return {"drug": drug, "classifications": cls, "kegg": kegg[0] if kegg else None, "kegg_enabled": kegg_service.enabled()}
+
+
+class DrugEmailIn(BaseModel):
+    drug_ids: list[str] = Field(..., min_length=1, max_length=5)
+    guideline: str | None = Field(None, max_length=2000)
+    disclaimer: str | None = Field(None, max_length=2000)
+
+
+@router.post("/drug-email")
+async def drug_email_draft(body: DrugEmailIn, user: CurrentUser = Depends(get_current_user)):
+    """Drug Intelligence email in the regulatory-update format, for one medicine (its FDA / EMA / PMDA records,
+    the primary first). {{doctor_name}} and the hospital stay as placeholders, filled per doctor at generation."""
+    ids = [i for i in dict.fromkeys(body.drug_ids) if re.fullmatch(r"[0-9a-f-]{36}", i)]
+    if not ids:
+        raise HTTPException(422, "Choose a drug.")
+    rows, _ = await user.db().select("fda_drugs", {"id": f"in.({','.join(ids)})", "select": "*"})
+    by_id = {r["id"]: r for r in rows}
+    drugs = [by_id[i] for i in ids if i in by_id]
+    if not drugs:
+        raise HTTPException(404, "Drug not found")
+    return drug_email.build(drugs, body.guideline, body.disclaimer)
 
 
 class ReviewIn(BaseModel):

@@ -47,15 +47,28 @@ VARIABLES: list[tuple[str, str, str]] = [
 ]
 VARIABLE_NAMES = {v[0] for v in VARIABLES}
 FDA_VARIABLES = {v[0] for v in VARIABLES if v[1] == "FDA"}
+SECTION_RE = re.compile(r"\{\{#(\w+)\}\}(.*?)\{\{/\1\}\}", re.S)
 TAG_RE = re.compile(r"\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}")
 DEPARTMENT_NAME = {"NPP": "NPP", "RARE_DISEASES": "Rare Diseases"}
 
 
 def doctor_display_name(name: str | None) -> str | None:
+    """'Asha Rao', 'Dr Asha Rao', 'DR.ASHA RAO', 'Doctor Asha Rao', 'Dr. Dr. Asha Rao' -> 'Dr. Asha Rao' (never 'Dr. Dr.').
+    A name that starts with Prof. keeps its own title."""
     if not name or not name.strip():
         return None
     n = re.sub(r"\s+", " ", name).strip()
-    return n if re.match(r"^dr\.?\s", n, re.I) else f"Dr. {n}"
+    if re.match(r"^prof(essor)?\b", n, re.I):
+        return n
+    rest = n
+    while True:
+        stripped = re.sub(r"^(dr|doctor)\b\.?\s*", "", rest, flags=re.I).strip()
+        if stripped == rest:
+            break
+        rest = stripped
+    if rest.isupper() or rest.islower():     # 'ADWAITA GORE' / 'adwaita gore' -> 'Adwaita Gore'
+        rest = " ".join(w[:1].upper() + w[1:].lower() for w in rest.split())
+    return f"Dr. {rest}" if rest else None
 
 
 def _fmt_date(value: Any) -> str | None:
@@ -213,7 +226,16 @@ def render(text: str | None, ctx: dict[str, str | None], escape_html: bool = Fal
         value = str(value)
         return html.escape(value) if escape_html else value
 
-    out = TAG_RE.sub(sub, text or "")
+    def section(m: re.Match) -> str:
+        name = m.group(1)
+        if name not in VARIABLE_NAMES:
+            unknown.append(name)
+            return ""
+        value = ctx.get(name)
+        return m.group(2) if value is not None and str(value).strip() else ""
+
+    out = SECTION_RE.sub(section, text or "")      # {{#name}} … {{/name}}: kept only when name has a value
+    out = TAG_RE.sub(sub, out)
     return out, sorted(set(missing)), sorted(set(unknown))
 
 

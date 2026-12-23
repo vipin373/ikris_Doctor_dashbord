@@ -133,9 +133,22 @@ export default function DrugWorkspacePage() {
     disclaimer, guideline, signature: "Team Ikris Pharma Network",
     origin: typeof window !== "undefined" ? window.location.origin : "",
   }), [disclaimer, guideline]);
+  // Email: the regulatory-update format, built on the server from the records (primary first); the doctor's
+  // name and hospital stay as {{doctor_name}} / {{#hospital_name}}…{{/hospital_name}} and are filled per doctor.
+  const emailIds = React.useMemo(() => group ? [group.primary.id, ...group.records.map((r) => r.id).filter((i) => i !== group.primary.id)] : [], [group]);
+  const notes = React.useDeferredValue(`${guideline}\u0000${disclaimer}`);
+  const { data: email, isFetching: emailLoading } = useQuery({
+    queryKey: ["drug-email", emailIds, notes],
+    queryFn: () => api.post<{ subject: string; html: string }>("/fda/drug-email", {
+      drug_ids: emailIds.slice(0, 5), guideline: guideline || null, disclaimer: disclaimer || null,
+    }),
+    enabled: emailIds.length > 0,
+    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+  });
   const auto = React.useMemo(() => group ? {
-    subject: emailSubject(group), html: emailHtml(group, kolOpts), wa: whatsappText(group, kolOpts), listen: listenScript(group, kolOpts),
-  } : null, [group, kolOpts]);
+    subject: email?.subject ?? emailSubject(group), html: email?.html ?? "", wa: whatsappText(group, kolOpts), listen: listenScript(group, kolOpts),
+  } : null, [group, kolOpts, email]);
   React.useEffect(() => { setWaEdit(null); setSubjEdit(null); }, [group?.key]);
   const autoMode = tplMode === "AUTO";
   const ready = autoMode ? !!auto : !!templates[`${drug?.regulator ?? "FDA"}:${tab}`];
@@ -202,6 +215,7 @@ export default function DrugWorkspacePage() {
         drug_id: drug.id, template_id: autoMode ? null : templateId, doctor_ids: doctorIds, regulator: regCode, auto_template: autoMode,
       });
       setBusy("Preparing messages for review…");
+      if (autoMode && tab === "EMAIL" && (!auto?.html || emailLoading)) throw new Error("The email is still being prepared. Try again in a moment.");
       const manual = autoMode && auto ? (tab === "EMAIL" ? { subject: subjEdit ?? auto.subject, body: auto.html } : { body: waEdit ?? auto.wa }) : undefined;
       await generateAll(res.campaign.id, (made, pending) => setBusy(`Preparing messages… ${made}/${pending}`), manual);
       if (audience === "SCHEDULED") {
@@ -454,10 +468,16 @@ function AutoPreview({ channel, auto, name, waEdit, setWaEdit, subjEdit, setSubj
   disclaimer: string; setDisclaimer: (v: string) => void; guideline: string; setGuideline: (v: string) => void;
 }) {
   if (!auto) return <div className="rounded-lg border border-line bg-cream px-3.5 py-3 text-[12px] italic text-ink-soft">Select a drug — the message is filled automatically in the KOL brief format.</div>;
-  const doc = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#1d2433;padding:14px;margin:0">${auto.html}</body></html>`;
+  // Preview only: show where each doctor's name and hospital go.
+  const shown = auto.html
+    .replace(/\{\{doctor_name\}\}/g, "Dr. [Doctor name]")
+    .replace(/\{\{#hospital_name\}\}([\s\S]*?)\{\{\/hospital_name\}\}/g, (_m, inner: string) => inner.replace(/\{\{hospital_name\}\}/g, "[Hospital]"));
+  const doc = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#1d2433;padding:14px;margin:0">${shown || "<p style='color:#888'>Preparing the email…</p>"}</body></html>`;
   return (
     <div className="space-y-2">
-      <p className="text-[10.5px] text-ink-soft">Filled from the FDA / EMA / PMDA record of <b className="text-ink-muted">{name}</b> in the brief format (Drug name · Approvals · Indications · Dosage · class). Empty data is left out.</p>
+      <p className="text-[10.5px] text-ink-soft">{channel === "EMAIL"
+        ? <>Filled from the FDA / EMA / PMDA record of <b className="text-ink-muted">{name}</b> in the regulatory-update format. Each doctor gets their own name (Dr. is added once) and hospital. Empty data is left out.</>
+        : <>Filled from the FDA / EMA / PMDA record of <b className="text-ink-muted">{name}</b> in the brief format (Drug name · Approvals · Indications · Dosage · class). Empty data is left out.</>}</p>
       {channel === "EMAIL" ? (<>
         <Input value={subjEdit ?? auto.subject} onChange={(e) => setSubjEdit(e.target.value)} placeholder="Subject" />
         <iframe title="Email preview" sandbox="" srcDoc={doc} className="h-[300px] w-full rounded-lg border border-line bg-white" />

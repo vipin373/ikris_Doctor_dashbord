@@ -1,0 +1,64 @@
+"""Drug Intelligence email (regulatory-update format), optional sections, 'Dr.' added once."""
+import pytest
+
+from app.services import drug_email as de
+from app.services.message_render import doctor_display_name, render
+
+VANFLYTA = {
+    "regulator": "FDA", "drug_name": "Vanflyta", "brand_name": "Vanflyta", "generic_name": "Quizartinib",
+    "active_ingredient": "Quizartinib Dihydrochloride", "manufacturer": "Daiichi Sankyo Inc.", "approval_date": "2023-07-20",
+    "dosage_form": "Tablet", "route": "Oral", "marketing_status": "Prescription", "retrieved_at": "2026-12-18T00:00:00+00:00",
+    "department": "ONCOLOGY", "therapeutic_areas": ["ONCOLOGY", "HEMATOLOGY"], "pharm_class": [],
+    "label_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=x",
+    "drugs_at_fda_url": "https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo=216993",
+    "indication": "VANFLYTA is indicated in combination with standard cytarabine and anthracycline induction and cytarabine "
+                  "consolidation, for the treatment of adult patients with newly diagnosed acute myeloid leukemia (AML) that is "
+                  "FLT3-ITD-positive as detected by an FDA-approved test [see Dosage and Administration (2.1)] . VANFLYTA is a "
+                  "kinase inhibitor indicated in combination with standard cytarabine and anthracycline induction, for the treatment "
+                  "of adult patients with newly diagnosed AML that is FLT3-ITD-positive. ( 1 ) Limitations of Use: VANFLYTA is not "
+                  "indicated as maintenance monotherapy following allogeneic HSCT. ( 1 ) Limitations of Use VANFLYTA is not indicated "
+                  "as maintenance monotherapy following allogeneic HSCT [see Clinical Studies (14) ] .",
+}
+
+
+@pytest.mark.parametrize("raw,shown", [
+    ("Asha Rao", "Dr. Asha Rao"), ("Dr Asha Rao", "Dr. Asha Rao"), ("DR.ASHA RAO", "Dr. Asha Rao"),
+    ("Dr. Dr. Asha Rao", "Dr. Asha Rao"), ("Doctor Asha Rao", "Dr. Asha Rao"), ("dr asha rao", "Dr. Asha Rao"),
+    ("Prof. Dr. K. Rao", "Prof. Dr. K. Rao"), ("  ", None),
+])
+def test_dr_is_added_exactly_once(raw, shown):
+    assert doctor_display_name(raw) == shown
+
+
+def test_optional_section_kept_only_with_a_value():
+    t = "for your patients{{#hospital_name}} at {{hospital_name}}{{/hospital_name}}."
+    assert render(t, {"hospital_name": "TESDELHI"})[0] == "for your patients at TESDELHI."
+    out, missing, unknown = render(t, {"hospital_name": None})
+    assert out == "for your patients." and missing == [] and unknown == []
+
+
+def test_vanflyta_email_matches_the_requested_format():
+    r = de.build([VANFLYTA])
+    h = r["html"]
+    assert r["subject"] == "Regulatory update: VANFLYTA® (Quizartinib) Tablets – FDA approved July 20, 2023"
+    assert "Dear {{doctor_name}}," in h and "Dear Dr." not in h          # 'Dr.' comes from the name, once
+    assert "important regulatory update in hematologic oncology" in h
+    for part in ("VANFLYTA® (Quizartinib) Tablets", "Daiichi Sankyo Inc.", "Quizartinib Dihydrochloride", "July 20, 2023",
+                 "Oral Tablet", "Prescription", "retrieved 18 Dec 2026", "intended for healthcare professionals"):
+        assert part in h
+    ind, limits = de.split_indication(VANFLYTA["indication"])
+    assert ind.count("indicated") == 1 and "[see" not in ind and "( 1 )" not in ind      # highlights + references removed
+    assert limits == "VANFLYTA is not indicated as maintenance monotherapy following allogeneic HSCT."
+    assert "This FDA-approved kinase inhibitor represents an important therapeutic option for your patients with " \
+           "newly diagnosed acute myeloid leukemia (AML) that is FLT3-ITD-positive{{#hospital_name}}" in h
+    assert 'href="https://dailymed.nlm.nih.gov/' in h and "Drugs@FDA</a>" in h
+    out, missing, unknown = render(h, {"doctor_name": doctor_display_name("DR. ADWAITA GORE"), "hospital_name": "TESDELHI"}, escape_html=True)
+    assert "Dear Dr. Adwaita Gore," in out and "at TESDELHI." in out and not missing and not unknown
+
+
+def test_fields_the_record_lacks_are_left_out():
+    d = {**VANFLYTA, "manufacturer": None, "dosage_form": None, "route": None, "marketing_status": None,
+         "indication": "VANFLYTA is indicated for AML."}
+    h = de.build([d])["html"]
+    assert "Manufacturer" not in h and "Dosage Form" not in h and "Limitations of Use" not in h and "Marketing Status" not in h
+    assert "This FDA-approved therapy represents an important therapeutic option for your patients{{#hospital_name}}" in h
