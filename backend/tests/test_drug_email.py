@@ -62,3 +62,15 @@ def test_fields_the_record_lacks_are_left_out():
     h = de.build([d])["html"]
     assert "Manufacturer" not in h and "Dosage Form" not in h and "Limitations of Use" not in h and "Marketing Status" not in h
     assert "This FDA-approved therapy represents an important therapeutic option for your patients{{#hospital_name}}" in h
+
+
+def test_layout_does_not_repeat_header_or_source():
+    from app.services.message_render import email_document
+    drug = {"regulator": "FDA", "drug_name": "Vanflyta", "drugs_at_fda_url": "https://www.accessdata.fda.gov/x",
+            "label_url": "https://dailymed.nlm.nih.gov/x", "last_synced_at": "2026-12-18T00:00:00Z",
+            "indication": "VANFLYTA is a kinase inhibitor indicated for the treatment of adult patients with AML.",
+            "approval_date": "2023-07-20"}
+    body = de.build([drug])["html"]
+    doc = email_document(body, drug, {"name": "Ikris Pharma Network"})
+    assert doc.count("Source:") == 1
+    assert "font-size:18px" not in doc and doc.count("Dear ") == 1   # header bar only, no second title in the body

@@ -351,7 +351,7 @@ export default function DrugWorkspacePage() {
             {autoMode ? (
               <AutoPreview channel={tab} auto={auto} name={group ? displayName(group) : ""}
                 waEdit={waEdit} setWaEdit={setWaEdit} subjEdit={subjEdit} setSubjEdit={setSubjEdit}
-                disclaimer={disclaimer} setDisclaimer={setDisclaimer} guideline={guideline} setGuideline={setGuideline} />
+                disclaimer={disclaimer} setDisclaimer={setDisclaimer} guideline={guideline} setGuideline={setGuideline} ids={emailIds.slice(0, 5)} />
             ) : (<>
               <TemplateSelect channel={tab} value={templateId} onChange={(id) => setTemplates((t) => ({ ...t, [tplKey]: id }))} />
               <Preview drug={drug} channel={tab} templateId={templateId} />
@@ -462,17 +462,17 @@ function DrugSlide({ d, g }: { d: FdaDrug; g: DrugGroup }) {
   );
 }
 
-function AutoPreview({ channel, auto, name, waEdit, setWaEdit, subjEdit, setSubjEdit, disclaimer, setDisclaimer, guideline, setGuideline }: {
+function AutoPreview({ channel, auto, name, waEdit, setWaEdit, subjEdit, setSubjEdit, disclaimer, setDisclaimer, guideline, setGuideline, ids }: {
   channel: MsgTab; auto: { subject: string; html: string; wa: string; listen: string } | null; name: string;
   waEdit: string | null; setWaEdit: (v: string | null) => void; subjEdit: string | null; setSubjEdit: (v: string | null) => void;
-  disclaimer: string; setDisclaimer: (v: string) => void; guideline: string; setGuideline: (v: string) => void;
+  disclaimer: string; setDisclaimer: (v: string) => void; guideline: string; setGuideline: (v: string) => void; ids: string[];
 }) {
   if (!auto) return <div className="rounded-lg border border-line bg-cream px-3.5 py-3 text-[12px] italic text-ink-soft">Select a drug — the message is filled automatically in the KOL brief format.</div>;
   // Preview only: show where each doctor's name and hospital go.
   const shown = auto.html
     .replace(/\{\{doctor_name\}\}/g, "Dr. [Doctor name]")
     .replace(/\{\{#hospital_name\}\}([\s\S]*?)\{\{\/hospital_name\}\}/g, (_m, inner: string) => inner.replace(/\{\{hospital_name\}\}/g, "[Hospital]"));
-  const doc = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#1d2433;padding:14px;margin:0">${shown || "<p style='color:#888'>Preparing the email…</p>"}</body></html>`;
+  const doc = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#1d2433;margin:0"><div style="background:#172A5C;color:#fff;padding:10px 14px;font-weight:bold;font-size:14px">Ikris Pharma Network</div><div style="padding:14px">${shown || "<p style='color:#888'>Preparing the email…</p>"}</div></body></html>`;
   return (
     <div className="space-y-2">
       <p className="text-[10.5px] text-ink-soft">{channel === "EMAIL"
@@ -481,6 +481,7 @@ function AutoPreview({ channel, auto, name, waEdit, setWaEdit, subjEdit, setSubj
       {channel === "EMAIL" ? (<>
         <Input value={subjEdit ?? auto.subject} onChange={(e) => setSubjEdit(e.target.value)} placeholder="Subject" />
         <iframe title="Email preview" sandbox="" srcDoc={doc} className="h-[300px] w-full rounded-lg border border-line bg-white" />
+        <TestSend ids={ids} subject={subjEdit ?? auto.subject} guideline={guideline} disclaimer={disclaimer} />
       </>) : (
         <>
           <Textarea value={waEdit ?? auto.wa} onChange={(e) => setWaEdit(e.target.value)} rows={11} voice={false} className="text-[12px] leading-relaxed" />
@@ -523,6 +524,34 @@ function Preview({ drug, channel, templateId }: { drug: FdaDrug | null; channel:
             )}
           </>
         ) : null}
+    </div>
+  );
+}
+
+
+/** Admin only (checked on the server): sends this email once to one address, with a sample doctor and hospital. */
+function TestSend({ ids, subject, guideline, disclaimer }: { ids: string[]; subject: string; guideline: string; disclaimer: string }) {
+  const [to, setTo] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  async function send() {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to.trim())) { toast.error("Enter a valid email address"); return; }
+    setBusy(true);
+    try {
+      const res = await api.post<{ ok: boolean; to: string; error?: string | null }>("/fda/drug-email/test", {
+        drug_ids: ids, to: to.trim(), subject: subject || null, guideline: guideline || null, disclaimer: disclaimer || null,
+      });
+      if (res.ok) toast.success(`Test email sent to ${res.to} (sample doctor: Dr. Test Doctor)`);
+      else toast.error(res.error || "Test email failed");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Test email failed");
+    } finally { setBusy(false); }
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="Send a test to (your email)" className="h-8 text-[12px]" />
+      <Button type="button" size="sm" variant="outline" disabled={busy || !ids.length} onClick={send}>
+        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} Send test
+      </Button>
     </div>
   );
 }

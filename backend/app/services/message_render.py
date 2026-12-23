@@ -264,7 +264,7 @@ def email_document(body_html: str, drug: dict | None, sender: dict | None) -> st
     """Wraps the approved body in the Ikris email layout with the FDA source footer."""
     sender = sender or {}
     source = ""
-    if drug:
+    if drug and "<!--ikris:own-source-->" not in body_html:   # the Drug Intelligence email lists its sources itself
         reg = regulator_info(drug.get("regulator"))
         links = []
         if drug.get("drugs_at_fda_url"):

@@ -165,6 +165,9 @@ def _e(s: Any) -> str:
     return html.escape(str(s), quote=True)
 
 
+OWN_SOURCE = "<!--ikris:own-source-->"
+
+
 def _field(label: str, value: str | None, block: bool = False) -> str:
     if not value:
         return ""
@@ -190,7 +193,7 @@ def build(drugs: list[dict], guideline: str | None = None, disclaimer: str | Non
     words = "/".join(dict.fromkeys(c["word"] for c, dt in approvals if dt)) or cfg["word"]
 
     out = [
-        f'<p style="margin:0 0 14px;font-size:18px;font-weight:700;color:#0b3d91">{_e(sender)}</p>',
+        OWN_SOURCE,   # the email layout shows the sender in its header bar and skips its own source line
         "<p>Dear {{doctor_name}},</p>",
         f"<p>We at {_e(sender)} are pleased to present an important regulatory update in {_e(area_phrase(drugs))}.</p>",
         _field("Drug Name", title),

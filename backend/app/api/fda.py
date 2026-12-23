@@ -177,6 +177,35 @@ async def drug_email_draft(body: DrugEmailIn, user: CurrentUser = Depends(get_cu
     return drug_email.build(drugs, body.guideline, body.disclaimer)
 
 
+class DrugEmailTestIn(DrugEmailIn):
+    to: str = Field(..., min_length=5, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    subject: str | None = Field(None, max_length=300)
+
+
+@router.post("/api/fda/drug-email/test")
+async def drug_email_test(body: DrugEmailTestIn, request: Request, user: CurrentUser = Depends(require_admin)):
+    """Admin only: sends the Drug Intelligence email once to the given address, filled with a sample doctor
+    ('DR. TEST DOCTOR', shown as 'Dr. Test Doctor') and hospital. Never goes to a doctor; audited."""
+    from ..services import email_service
+    from ..services.message_render import doctor_display_name, email_document, html_to_text, render
+    draft = await drug_email_draft(DrugEmailIn(**body.model_dump(include={"drug_ids", "guideline", "disclaimer"})), user)
+    ctx = {"doctor_name": doctor_display_name("DR. TEST DOCTOR"), "hospital_name": "Ikris Test Hospital"}
+    html_body, missing, _ = render(draft["html"], ctx, escape_html=True)
+    if missing:
+        raise HTTPException(422, "Missing values: " + ", ".join(missing))
+    subject = "[TEST] " + ((body.subject or "").strip() or draft["subject"])
+    rows, _ = await user.db().select("fda_drugs", {"id": f"eq.{body.drug_ids[0]}", "select": "*"})
+    try:
+        res = await email_service.send_email(body.to.strip(), subject,
+                                             email_document(html_body, rows[0] if rows else None, {"name": "Ikris Pharma Network"}),
+                                             html_to_text(html_body))
+    except ProviderNotConfigured as exc:
+        raise HTTPException(400, str(exc))
+    await audit("Drug email test sent" if res.ok else "Drug email test failed", user, "email", None,
+                {"to": body.to, "drug_ids": body.drug_ids, "error": res.error}, request)
+    return {"ok": res.ok, "to": body.to, "subject": subject, "error": res.error}
+
+
 class ReviewIn(BaseModel):
     department: Literal["ONCOLOGY", "HEMATOLOGY", "RARE_DISEASE", "OTHER"]
     therapeutic_areas: list[Literal["ONCOLOGY", "HEMATOLOGY", "RARE_DISEASE", "OTHER"]] = Field(min_length=1, max_length=4)
