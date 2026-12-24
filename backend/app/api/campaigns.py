@@ -268,6 +268,81 @@ async def email_test(request: Request, user: CurrentUser = Depends(require_admin
     return {"ok": res.ok, "to": user.email, "from": s.email_from, "error": res.error}
 
 
+class BounceIn(BaseModel):
+    days: int = Field(3, ge=1, le=30)
+    apply: bool = False
+
+
+def _in(values: list[str]) -> str:
+    return "in.(" + ",".join('"' + v.replace('"', "") + '"' for v in values) + ")"
+
+
+@router.post("/api/email/bounces")
+async def email_bounces(body: BounceIn, request: Request, user: CurrentUser = Depends(require_admin)):
+    """Admin only. Reads bounce notices from the sending mailbox (read-only). With apply: the doctors whose email
+    bounced permanently get Error = "Invalid" (as the sheet's Error column), and the sent message is marked Failed."""
+    import asyncio
+
+    from ..services import bounce_service
+    try:
+        entries = await asyncio.to_thread(bounce_service.scan, body.days)
+    except bounce_service.BounceScanError as exc:
+        raise HTTPException(400, str(exc))
+    permanent: dict[str, dict] = {}
+    temporary: dict[str, dict] = {}
+    for e in entries:
+        (permanent if e["permanent"] else temporary)[e["email"]] = e
+    for em in permanent:
+        temporary.pop(em, None)
+    db = user.db()
+    doctors: list[dict] = []
+    emails = list(permanent)
+    for i in range(0, len(emails), 80):
+        doctors += await db.select_all("doctors", [("email_norm", _in(emails[i:i + 80])), (
+            "select", "id,doctor_name,department,email,email_norm,extra,sheet_error,source_spreadsheet_id,source_sheet_name,source_row_number")])
+    logs: list[dict] = []
+    ids = [e["original_message_id"] for e in permanent.values() if e.get("original_message_id")]
+    for i in range(0, len(ids), 80):
+        logs += await db.select_all("message_logs", [("provider_message_id", _in(ids[i:i + 80])), ("select", "id,recipient,status,provider_message_id")])
+    for i in range(0, len(emails), 80):
+        logs += await db.select_all("message_logs", [("recipient", _in(emails[i:i + 80])), ("channel", "eq.EMAIL"),
+                                                     ("status", "in.(QUEUED,SENT)"), ("select", "id,recipient,status,provider_message_id")])
+    logs = list({l["id"]: l for l in logs}.values())
+    marked_docs = marked_logs = 0
+    if body.apply:
+        now = datetime.now(timezone.utc).isoformat()
+        by_mid = {e["original_message_id"]: e for e in permanent.values() if e.get("original_message_id")}
+        for l in logs:
+            if l["status"] not in ("QUEUED", "SENT"):
+                continue
+            e = by_mid.get(l.get("provider_message_id")) or permanent.get((l.get("recipient") or "").lower())
+            if not e:
+                continue
+            rows = await db.update("message_logs", [("id", f"eq.{l['id']}")], {
+                "status": "FAILED", "failed_at": e.get("bounced_at") or now,
+                "error": ("Bounced: " + (e.get("reason") or e.get("status") or "address not deliverable"))[:500]}, returning="id")
+            marked_logs += len(rows)
+        for d in doctors:
+            if (d.get("sheet_error") or "").lower() == "invalid":
+                continue
+            rows = await db.update("doctors", [("id", f"eq.{d['id']}")], {"extra": {**(d.get("extra") or {}), "Error": "Invalid"}},
+                                   returning="id")
+            marked_docs += len(rows)
+        await audit("Email bounces applied", user, "doctors", None,
+                    {"bounced": len(permanent), "doctors_marked": marked_docs, "messages_marked": marked_logs}, request)
+    docs_by_email: dict[str, list[dict]] = {}
+    for d in doctors:
+        docs_by_email.setdefault(d["email_norm"], []).append({k: d.get(k) for k in (
+            "id", "doctor_name", "department", "email", "sheet_error", "source_spreadsheet_id", "source_sheet_name", "source_row_number")})
+    return {
+        "scanned_days": body.days, "notices": len(entries), "applied": body.apply,
+        "doctors_marked": marked_docs, "messages_marked": marked_logs,
+        "bounced": [{**{k: e[k] for k in ("email", "status", "reason", "bounced_at")}, "doctors": docs_by_email.get(e["email"], [])}
+                    for e in permanent.values()],
+        "delayed": [{k: e[k] for k in ("email", "status", "reason", "bounced_at")} for e in temporary.values()],
+    }
+
+
 @router.post("/api/whatsapp/test")
 async def whatsapp_test(user: CurrentUser = Depends(require_admin)):
     """Admin only, read-only: checks the chatbot WhatsApp connection by listing approved templates. Sends nothing."""
