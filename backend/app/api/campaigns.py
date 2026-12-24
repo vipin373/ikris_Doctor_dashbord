@@ -280,10 +280,11 @@ def _in(values: list[str]) -> str:
 @router.post("/api/email/bounces")
 async def email_bounces(body: BounceIn, request: Request, user: CurrentUser = Depends(require_admin)):
     """Admin only. Reads bounce notices from the sending mailbox (read-only). With apply: the doctors whose email
-    bounced permanently get Error = "Invalid" (as the sheet's Error column), and the sent message is marked Failed."""
+    bounced permanently get Error = "BOUNCED: <email> (<date>) – <reason>" (the sheet's Error column format), and the sent message is marked Failed."""
     import asyncio
 
     from ..services import bounce_service
+    from ..services.bounce_service import bounce_note as bounce_note_text
     try:
         entries = await asyncio.to_thread(bounce_service.scan, body.days)
     except bounce_service.BounceScanError as exc:
@@ -322,10 +323,14 @@ async def email_bounces(body: BounceIn, request: Request, user: CurrentUser = De
                 "status": "FAILED", "failed_at": e.get("bounced_at") or now,
                 "error": ("Bounced: " + (e.get("reason") or e.get("status") or "address not deliverable"))[:500]}, returning="id")
             marked_logs += len(rows)
+        from ..services.bounce_service import bounce_note
+        from ..services.message_render import email_blocked
         for d in doctors:
-            if (d.get("sheet_error") or "").lower() == "invalid":
-                continue
-            rows = await db.update("doctors", [("id", f"eq.{d['id']}")], {"extra": {**(d.get("extra") or {}), "Error": "Invalid"}},
+            old = (d.get("extra") or {}).get("Error") or ""
+            if email_blocked(old) and old.strip().lower() != "invalid":
+                continue   # already noted as bounced / invalid
+            note = bounce_note(permanent[d["email_norm"]])
+            rows = await db.update("doctors", [("id", f"eq.{d['id']}")], {"extra": {**(d.get("extra") or {}), "Error": note}},
                                    returning="id")
             marked_docs += len(rows)
         await audit("Email bounces applied", user, "doctors", None,
@@ -334,10 +339,12 @@ async def email_bounces(body: BounceIn, request: Request, user: CurrentUser = De
     for d in doctors:
         docs_by_email.setdefault(d["email_norm"], []).append({k: d.get(k) for k in (
             "id", "doctor_name", "department", "email", "sheet_error", "source_spreadsheet_id", "source_sheet_name", "source_row_number")})
+    for e in permanent.values():
+        e["note"] = bounce_note_text(e)
     return {
         "scanned_days": body.days, "notices": len(entries), "applied": body.apply,
         "doctors_marked": marked_docs, "messages_marked": marked_logs,
-        "bounced": [{**{k: e[k] for k in ("email", "status", "reason", "bounced_at")}, "doctors": docs_by_email.get(e["email"], [])}
+        "bounced": [{**{k: e[k] for k in ("email", "status", "reason", "bounced_at", "note")}, "doctors": docs_by_email.get(e["email"], [])}
                     for e in permanent.values()],
         "delayed": [{k: e[k] for k in ("email", "status", "reason", "bounced_at")} for e in temporary.values()],
     }

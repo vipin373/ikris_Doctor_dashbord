@@ -57,3 +57,15 @@ def test_ordinary_mail_is_ignored():
     m["Subject"] = "Re: LIFYORLI"
     m.set_content("Thanks")
     assert parse_bounce(m) == []
+
+
+def test_bounce_note_matches_sheet_format():
+    from app.services.bounce_service import bounce_note
+    out = parse_bounce(email.message_from_bytes(GMAIL_BOUNCE))[0]
+    assert bounce_note(out) == "BOUNCED: wrong.doc@gmail.com (24/12/2026) – Address not found"
+
+
+def test_bounced_or_invalid_email_is_blocked():
+    from app.services.message_render import email_blocked
+    assert email_blocked("Invalid") and email_blocked("BOUNCED: x@y.com (13/10/2026) – Address not found | wrong email id")
+    assert not email_blocked("Email Valid") and not email_blocked(None) and not email_blocked("")

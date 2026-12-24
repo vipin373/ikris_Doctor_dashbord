@@ -252,6 +252,14 @@ def plain_to_html(text: str) -> str:
     return "".join(f"<p>{html.escape(p).replace(chr(10), '<br>')}</p>" for p in paras)
 
 
+BLOCKED_EMAIL_RE = re.compile(r"invalid|bounce", re.I)
+
+
+def email_blocked(error: str | None) -> bool:
+    """The sheet's / dashboard's Error says the email does not work ("Invalid", "BOUNCED: …")."""
+    return bool(BLOCKED_EMAIL_RE.search(str(error or "")))
+
+
 def html_to_text(body: str) -> str:
     t = re.sub(r"<\s*br\s*/?>", "\n", body, flags=re.I)
     t = re.sub(r"</\s*(p|div|h[1-6]|li|tr)\s*>", "\n\n", t, flags=re.I)

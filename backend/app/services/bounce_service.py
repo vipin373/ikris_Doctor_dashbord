@@ -121,3 +121,21 @@ def scan(days: int = 3, limit: int = 400) -> list[dict]:
             box.logout()
         except Exception:  # noqa: BLE001
             pass
+
+
+def short_reason(e: dict) -> str:
+    st, why = e.get("status") or "", (e.get("reason") or "").lower()
+    if st.startswith("5.2.2") or "full" in why or "out of storage" in why:
+        return "Recipient inbox full"
+    if st.startswith(("5.1.2", "5.1.10")) or "dns" in why or "domain" in why:
+        return "Domain not found (wrong spelling?)"
+    if st.startswith("5.1.1") or "does not exist" in why or "not found" in why or "unknown" in why:
+        return "Address not found"
+    return "Rejected by the doctor's mail server"
+
+
+def bounce_note(e: dict) -> str:
+    """Same format as the sheet's Error column: BOUNCED: <email> (dd/mm/yyyy) – <reason>."""
+    when = (e.get("bounced_at") or "")[:10]
+    d = f"{when[8:10]}/{when[5:7]}/{when[:4]}" if len(when) == 10 else date.today().strftime("%d/%m/%Y")
+    return f"BOUNCED: {e['email']} ({d}) – {short_reason(e)}"

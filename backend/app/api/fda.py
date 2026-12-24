@@ -20,7 +20,7 @@ from ..services import ai_message_service as ai
 from ..services.audit import audit
 from ..services.doctor_matcher import DRUG_COLUMNS, areas_label, doctor_areas, eligibility, recommend
 from ..services.drug_classifier import AREA_LABEL, AREAS, OTHER, verify_ai_classification
-from ..services.message_render import VARIABLES
+from ..services.message_render import VARIABLES, email_blocked
 from ..services.whatsapp_service import ProviderNotConfigured
 
 router = APIRouter(tags=["fda"])
@@ -577,7 +577,7 @@ async def fda_audience(
         if channel == "WHATSAPP":
             has = bool(d.get("whatsapp_number") or d.get("contact_number"))
         else:
-            has = bool(d.get("email_norm")) and "invalid" not in str((d.get("extra") or {}).get("Error") or "").lower()
+            has = bool(d.get("email_norm")) and not email_blocked((d.get("extra") or {}).get("Error"))
         ok, _ = eligibility(d)
         if not has:
             no_contact += 1

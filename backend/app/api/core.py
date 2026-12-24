@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, EmailStr, Field
 
+from ..services.message_render import email_blocked
 from ..core.config import get_settings
 from ..core.security import ROLES, CurrentUser, get_current_user, require_admin
 from ..core.supabase import PostgREST, ServiceUnavailable, SupabaseError, auth_invite_user
@@ -63,7 +64,7 @@ async def _contact_counts(db) -> dict:
         dep = out["by_department"].setdefault(r["department"], {"valid_email": 0, "whatsapp": 0})
         if not r.get("email_norm"):
             out["no_email"] += 1
-        elif (r.get("err") or "").strip().lower() == "invalid":
+        elif email_blocked(r.get("err")):
             out["invalid_email"] += 1
         else:
             out["valid_email"] += 1
@@ -86,8 +87,8 @@ TEMPLATES = [
 
 
 def valid_email(d: dict) -> bool:
-    """A usable email: present after normalisation and not marked Invalid in the sheet's Error column."""
-    return bool(d.get("email_norm")) and "invalid" not in str((d.get("extra") or {}).get("Error") or "").lower()
+    """A usable email: present after normalisation and not marked Invalid / BOUNCED in the sheet's Error column."""
+    return bool(d.get("email_norm")) and not email_blocked((d.get("extra") or {}).get("Error"))
 
 
 def template_coverage(doctors: list[dict], events: list[dict], departments: list[str]) -> dict:

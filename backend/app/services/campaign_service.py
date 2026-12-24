@@ -18,14 +18,14 @@ from . import ai_message_service as ai
 from . import email_service, whatsapp_service
 from .doctor_matcher import (DRUG_COLUMNS, NOT_IN_INDIA, SENDABLE_CLASSIFICATION, areas_label, doctor_areas, drug_relevant,
                              drug_sendable, eligibility, pick_auto_drug)
-from .message_render import (context_for, email_document, fact_guard, html_to_text, looks_like_html, plain_to_html,
+from .message_render import (context_for, email_blocked, email_document, fact_guard, html_to_text, looks_like_html, plain_to_html,
                              render, unresolved)
 from .whatsapp_service import ProviderNotConfigured, whatsapp_number
 
 DOCTOR_COLUMNS = (
     "id,doctor_name,specialty,qualification,department,sub_department,institute,city,state,email,email_norm,"
     "contact_number,whatsapp_number,phone_norm,must_see,contact_frequency,frequency_days,last_message_sent_at,"
-    "next_eligible_at,created_at,origin"
+    "next_eligible_at,created_at,origin,sheet_error"
 )
 LIGHT_DRUG_COLUMNS = "id,drug_name,therapeutic_areas,classification_status,fda_status,latest_action_date"
 
@@ -364,6 +364,8 @@ async def send_one(db, user: CurrentUser, message_id: str) -> dict[str, Any]:
     if left:
         return await _fail_before_send(db, m, "Unfilled variables: " + ", ".join(left))
 
+    if m["channel"] == "EMAIL" and email_blocked(doctor.get("sheet_error")):
+        return await _fail_before_send(db, m, f"Email not sent: the doctor's email is marked as not working ({doctor['sheet_error'][:120]}).")
     to = contact_for(doctor, m["channel"])
     if not to:
         return await _fail_before_send(db, m, "Doctor information is incomplete: no " +
