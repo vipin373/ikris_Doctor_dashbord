@@ -50,10 +50,10 @@ def test_vanflyta_email_matches_the_requested_format():
     assert ind.count("indicated") == 1 and "[see" not in ind and "( 1 )" not in ind      # highlights + references removed
     assert limits == "VANFLYTA is not indicated as maintenance monotherapy following allogeneic HSCT."
     assert "This FDA-approved kinase inhibitor represents an important therapeutic option for your patients with " \
-           "newly diagnosed acute myeloid leukemia (AML) that is FLT3-ITD-positive{{#hospital_name}}" in h
+           "newly diagnosed acute myeloid leukemia (AML) that is FLT3-ITD-positive." in h and "hospital" not in h
     assert 'href="https://dailymed.nlm.nih.gov/' in h and "Drugs@FDA</a>" in h
     out, missing, unknown = render(h, {"doctor_name": doctor_display_name("DR. ADWAITA GORE"), "hospital_name": "TESDELHI"}, escape_html=True)
-    assert "Dear Dr. Adwaita Gore," in out and "at TESDELHI." in out and not missing and not unknown
+    assert "Dear Dr. Adwaita Gore," in out and "TESDELHI" not in out and not missing and not unknown
 
 
 def test_fields_the_record_lacks_are_left_out():
@@ -61,7 +61,7 @@ def test_fields_the_record_lacks_are_left_out():
          "indication": "VANFLYTA is indicated for AML."}
     h = de.build([d])["html"]
     assert "Manufacturer" not in h and "Dosage Form" not in h and "Limitations of Use" not in h and "Marketing Status" not in h
-    assert "This FDA-approved therapy represents an important therapeutic option for your patients{{#hospital_name}}" in h
+    assert "This FDA-approved therapy represents an important therapeutic option for your patients." in h
 
 
 def test_layout_does_not_repeat_header_or_source():

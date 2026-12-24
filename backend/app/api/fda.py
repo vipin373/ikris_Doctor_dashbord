@@ -165,7 +165,7 @@ class DrugEmailIn(BaseModel):
 @router.post("/api/fda/drug-email")
 async def drug_email_draft(body: DrugEmailIn, user: CurrentUser = Depends(get_current_user)):
     """Drug Intelligence email in the regulatory-update format, for one medicine (its FDA / EMA / PMDA records,
-    the primary first). {{doctor_name}} and the hospital stay as placeholders, filled per doctor at generation."""
+    the primary first). {{doctor_name}} stays as a placeholder, filled per doctor at generation."""
     ids = [i for i in dict.fromkeys(body.drug_ids) if re.fullmatch(r"[0-9a-f-]{36}", i)]
     if not ids:
         raise HTTPException(422, "Choose a drug.")
@@ -185,11 +185,11 @@ class DrugEmailTestIn(DrugEmailIn):
 @router.post("/api/fda/drug-email/test")
 async def drug_email_test(body: DrugEmailTestIn, request: Request, user: CurrentUser = Depends(require_admin)):
     """Admin only: sends the Drug Intelligence email once to the given address, filled with a sample doctor
-    ('DR. TEST DOCTOR', shown as 'Dr. Test Doctor') and hospital. Never goes to a doctor; audited."""
+    ('DR. TEST DOCTOR', shown as 'Dr. Test Doctor'). Never goes to a doctor; audited."""
     from ..services import email_service
     from ..services.message_render import doctor_display_name, email_document, html_to_text, render
     draft = await drug_email_draft(DrugEmailIn(**body.model_dump(include={"drug_ids", "guideline", "disclaimer"})), user)
-    ctx = {"doctor_name": doctor_display_name("DR. TEST DOCTOR"), "hospital_name": "Ikris Test Hospital"}
+    ctx = {"doctor_name": doctor_display_name("DR. TEST DOCTOR")}
     html_body, missing, _ = render(draft["html"], ctx, escape_html=True)
     if missing:
         raise HTTPException(422, "Missing values: " + ", ".join(missing))

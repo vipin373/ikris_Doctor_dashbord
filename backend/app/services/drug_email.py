@@ -5,12 +5,12 @@
     We at Ikris Pharma Network are pleased to present an important regulatory update in <area>.
     Drug Name / Manufacturer / Active Ingredient / <Regulator> Approval Date / Indication / Limitations of Use /
     Dosage Form / Marketing Status
-    This FDA-approved <class> represents an important therapeutic option for your patients with <condition> at <hospital>.
+    This FDA-approved <class> represents an important therapeutic option for your patients with <condition>.
     Best regards, Ikris Pharma Network
     Source: … (links), retrieved <date>. This information is intended for healthcare professionals.
 
-Built once per drug; the doctor's name and hospital stay as {{doctor_name}} and an optional
-{{#hospital_name}} … {{/hospital_name}} section, filled per doctor when the messages are generated.
+Built once per drug; the doctor's name stays as {{doctor_name}}, filled per doctor when the messages are
+generated. No hospital name (as asked).
 Only facts on the record are used; a field the record does not state is left out.
 """
 
@@ -213,7 +213,7 @@ def build(drugs: list[dict], guideline: str | None = None, disclaimer: str | Non
     kind = "diagnostic" if re.search(r"diagnostic|imaging|contrast agent", f"{klass or ''} {indication or ''}", re.I) else "therapeutic"
     closing = (f"This {words}-approved {klass or ('agent' if kind == 'diagnostic' else 'therapy')} represents an important "
                f"{kind} option for your patients" + (f" with {cond}" if cond else ""))
-    out.append(f"<p>{_e(closing)}{{{{#hospital_name}}}} at {{{{hospital_name}}}}{{{{/hospital_name}}}}.</p>")
+    out.append(f"<p>{_e(closing)}.</p>")
     out.append(f"<p>Best regards,<br>{_e(sender)}</p>")
     parts, seen = [], set()
     for d in drugs:   # one source per regulator in the email (FDA first, then EMA / PMDA)
