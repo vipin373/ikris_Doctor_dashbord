@@ -42,7 +42,7 @@ def test_vanflyta_email_matches_the_requested_format():
     h = r["html"]
     assert r["subject"] == "Regulatory update: VANFLYTA® (Quizartinib) Tablets – FDA approved July 20, 2023"
     assert "Dear {{doctor_name}}," in h and "Dear Dr." not in h          # 'Dr.' comes from the name, once
-    assert "important regulatory update in hematologic oncology" in h
+    assert "<p>We at IKRIS PHARMA are glad to present the summarized updates of recently approved novel therapies.</p>" in h
     for part in ("VANFLYTA® (Quizartinib) Tablets", "Daiichi Sankyo Inc.", "Quizartinib Dihydrochloride", "July 20, 2023",
                  "Oral Tablet", "Prescription", "retrieved 18 Dec 2026", "intended for healthcare professionals"):
         assert part in h

@@ -2,7 +2,7 @@
 
     Ikris Pharma Network
     Dear Dr. <name>,
-    We at Ikris Pharma Network are pleased to present an important regulatory update in <area>.
+    We at IKRIS PHARMA are glad to present the summarized updates of recently approved novel therapies.
     Drug Name / Manufacturer / Active Ingredient / <Regulator> Approval Date / Indication / Limitations of Use /
     Dosage Form / Marketing Status
     This FDA-approved <class> represents an important therapeutic option for your patients with <condition>.
@@ -166,6 +166,7 @@ def _e(s: Any) -> str:
 
 
 OWN_SOURCE = "<!--ikris:own-source-->"
+INTRO = "We at IKRIS PHARMA are glad to present the summarized updates of recently approved novel therapies."   # wording given by Ikris
 
 
 def _field(label: str, value: str | None, block: bool = False) -> str:
@@ -195,7 +196,7 @@ def build(drugs: list[dict], guideline: str | None = None, disclaimer: str | Non
     out = [
         OWN_SOURCE,   # the email layout shows the sender in its header bar and skips its own source line
         "<p>Dear {{doctor_name}},</p>",
-        f"<p>We at {_e(sender)} are pleased to present an important regulatory update in {_e(area_phrase(drugs))}.</p>",
+        f"<p>{_e(INTRO)}</p>",
         _field("Drug Name", title),
         _field("Manufacturer", p.get("manufacturer")),
         _field("Active Ingredient", _title(p.get("active_ingredient") or "") or None),
