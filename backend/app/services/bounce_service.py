@@ -136,6 +136,9 @@ def short_reason(e: dict) -> str:
 
 def bounce_note(e: dict) -> str:
     """Same format as the sheet's Error column: BOUNCED: <email> (dd/mm/yyyy) – <reason>."""
-    when = (e.get("bounced_at") or "")[:10]
-    d = f"{when[8:10]}/{when[5:7]}/{when[:4]}" if len(when) == 10 else date.today().strftime("%d/%m/%Y")
+    from datetime import datetime, timezone
+    try:   # India date (the mail server stamps its own time zone)
+        d = datetime.fromisoformat(e.get("bounced_at") or "").astimezone(timezone(timedelta(hours=5, minutes=30))).strftime("%d/%m/%Y")
+    except (TypeError, ValueError):
+        d = date.today().strftime("%d/%m/%Y")
     return f"BOUNCED: {e['email']} ({d}) – {short_reason(e)}"
