@@ -625,7 +625,12 @@ def merge_doctors(tab_results: list[tuple[TabContext, TabResult]]) -> tuple[list
             for k, v in row.fields.items():
                 if k == "extra":
                     for ek, ev in (v or {}).items():
-                        doc.fields["extra"].setdefault(ek, ev)
+                        # first non-empty value wins: a blank cell in one tab must not hide e.g. a "BOUNCED: …"
+                        # note in the Error column of another tab
+                        if str(doc.fields["extra"].get(ek) or "").strip() == "" and ev not in (None, ""):
+                            doc.fields["extra"][ek] = ev
+                        else:
+                            doc.fields["extra"].setdefault(ek, ev)
                 elif doc.fields.get(k) in (None, "") and v not in (None, ""):
                     doc.fields[k] = v
             for issue in row.issues:

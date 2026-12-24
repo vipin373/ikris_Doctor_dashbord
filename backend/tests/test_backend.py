@@ -434,3 +434,13 @@ def test_sync_needs_admin_or_service_key(monkeypatch):
 
 
 _ = mapping
+
+
+def test_merge_keeps_a_bounce_note_from_a_later_tab():
+    head = ["Doctor Name", "Specialty", "Hospital", "City", "Email", "Error"]
+    first = map_doctor_tab(ctx(name="MSL"), [head, ["Dr. Asha Rao", "ONC", "Demo", "Delhi", "asha.rao@example.com", ""]])
+    later = map_doctor_tab(ctx(name="Doctors"), [head, ["Dr. Asha Rao", "ONC", "Demo", "Delhi", "asha.rao@example.com",
+                                                        "BOUNCED: asha.rao@example.com (13/10/2026) – Address not found"]])
+    merged, _ = merge_doctors([(ctx(name="MSL"), first), (ctx(name="Doctors"), later)])
+    asha = next(m for m in merged if m.dedupe_key == "e:asha.rao@example.com")
+    assert asha.fields["extra"]["Error"].startswith("BOUNCED:")
