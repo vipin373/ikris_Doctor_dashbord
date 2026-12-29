@@ -82,13 +82,39 @@ def _drop_highlights(text: str) -> str:
     return text
 
 
-def split_indication(text: str | None) -> tuple[str | None, str | None]:
+_SECTION_NO = re.compile(r"(?:(?<=\s)|^)1\.\d{1,2}\s+(?=[A-Z])")
+
+
+def _numbered_sections(text: str, brand: str | None = None) -> list[str] | None:
+    """Label text with sub-sections ('1.1 Early Breast Cancer WILSERDLY, as a single agent, is indicated …'):
+    one 'Heading: text' item per sub-section. Any summary before 1.1 repeats them and is dropped."""
+    marks = list(_SECTION_NO.finditer(text))
+    if len(marks) < 2:
+        return None
+    names = [n for n in {(brand or "").strip(), (brand or "").split(" ")[0].strip()} if len(n) >= 3]
+    items = []
+    for i, m in enumerate(marks):
+        chunk = text[m.end(): marks[i + 1].start() if i + 1 < len(marks) else len(text)].strip()
+        # heading = the words before the medicine's name ("WILSERDLY, as a single agent, is indicated …")
+        pos = min([x.start() for n in names for x in [re.search(rf"\b{re.escape(n)}\b", chunk[:160], re.I)] if x] or [-1])
+        head = chunk[:pos].strip(" :-–") if pos > 0 else ""
+        if 2 <= len(head) <= 120 and not re.search(r"[.;]", head):
+            items.append(f"{head}: {_clean(chunk[pos:])}")
+        else:
+            items.append(_clean(chunk))
+    return [x for x in items if x]
+
+
+def split_indication(text: str | None, brand: str | None = None) -> tuple[str | None, str | None]:
     """(indication, limitations of use) from label text that may repeat itself (section 1 + highlights)."""
     if not text or not text.strip():
         return None, None
     parts = re.split(r"\bLimitations? of Use\s*:?\s*", text, flags=re.I)
-    parts[0] = _drop_highlights(parts[0])
-    main = _dedupe(_clean(parts[0])) or None
+    sections = _numbered_sections(parts[0], brand)
+    if sections:
+        main = "\n".join(_dedupe(x) for x in sections) or None
+    else:
+        main = _dedupe(_clean(_drop_highlights(parts[0]))) or None
     limits = None
     if len(parts) > 1:
         limits = _dedupe(_clean(" ".join(parts[1:]))) or None
@@ -173,6 +199,10 @@ def _field(label: str, value: str | None, block: bool = False) -> str:
     if not value:
         return ""
     if block:
+        lines = [x for x in value.split("\n") if x.strip()]
+        if len(lines) > 1:   # one bullet per indication
+            items = "".join(f'<li style="margin:0 0 6px">{_e(x)}</li>' for x in lines)
+            return f'<p style="margin:14px 0 4px"><strong>{_e(label)}:</strong></p>\n<ul style="margin:0 0 8px;padding-left:20px">{items}</ul>\n'
         return f'<p style="margin:14px 0 4px"><strong>{_e(label)}:</strong></p>\n<p style="margin:0 0 8px">{_e(value)}</p>\n'
     return f'<p style="margin:0 0 8px"><strong>{_e(label)}:</strong> {_e(value)}</p>\n'
 
@@ -186,7 +216,7 @@ def build(drugs: list[dict], guideline: str | None = None, disclaimer: str | Non
     reg = p.get("regulator") or "FDA"
     cfg = REG.get(reg, REG["FDA"])
     title = drug_title(p)
-    indication, limits = split_indication(p.get("indication"))
+    indication, limits = split_indication(p.get("indication"), p.get("brand_name") or p.get("drug_name"))
     approvals = [(REG.get(d.get("regulator") or "FDA", REG["FDA"]), long_date(d.get("approval_date"))) for d in drugs]
     form = " ".join(x for x in (_title(p.get("route") or "") or None, _title((p.get("dosage_form") or "").split(",")[0]) or None) if x)
     klass = drug_class(p)

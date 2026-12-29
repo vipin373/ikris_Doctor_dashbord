@@ -93,3 +93,17 @@ def test_template_token_expands_to_the_drug_update(monkeypatch):
                                    context_for({"doctor_name": "DR. ASHA RAO"}, drug, {}), escape_html=True)
     assert "Dear Dr. Asha Rao," in out and "Dr. Dr." not in out and not missing and not unknown
     assert "July 20, 2023" in out and "Daiichi Sankyo Inc." in out
+
+
+def test_numbered_indications_become_bullets_without_repeats():
+    t = ("WILSERDLY is an estrogen receptor antagonist indicated: as a single agent for the adjuvant treatment of adults "
+         "with ER+, HER2- early breast cancer. in combination with everolimus for the treatment of adults with ESR1-mutated "
+         "metastatic breast cancer. 1.1 Early Breast Cancer WILSERDLY, as a single agent, is indicated for the adjuvant "
+         "treatment of adults with ER+, HER2- early breast cancer. 1.2 Locally Advanced or Metastatic Breast Cancer WILSERDLY, "
+         "in combination with everolimus, is indicated for the treatment of adults with ESR1-mutated metastatic breast cancer.")
+    main, _ = de.split_indication(t, "Wilserdly")
+    lines = main.split("\n")
+    assert lines[0].startswith("Early Breast Cancer: WILSERDLY, as a single agent")
+    assert lines[1].startswith("Locally Advanced or Metastatic Breast Cancer: WILSERDLY, in combination")
+    h = de.build([{"regulator": "FDA", "drug_name": "Wilserdly", "indication": t, "approval_date": "2026-11-16"}])["html"]
+    assert h.count("<li") == 2 and "indicated: as a single agent" not in h
