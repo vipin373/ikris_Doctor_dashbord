@@ -261,6 +261,11 @@ def email_blocked(error: str | None) -> bool:
     return bool(BLOCKED_EMAIL_RE.search(str(error or "")))
 
 
+def email_send_blocked(error: str | None) -> bool:
+    """Ikris rule for sending: anything written in the Error column means the email is not sent."""
+    return bool(str(error or "").strip())
+
+
 def html_to_text(body: str) -> str:
     t = re.sub(r"<\s*br\s*/?>", "\n", body, flags=re.I)
     t = re.sub(r"</\s*(p|div|h[1-6]|li|tr)\s*>", "\n\n", t, flags=re.I)

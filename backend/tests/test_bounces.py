@@ -69,3 +69,8 @@ def test_bounced_or_invalid_email_is_blocked():
     from app.services.message_render import email_blocked
     assert email_blocked("Invalid") and email_blocked("BOUNCED: x@y.com (13/10/2026) – Address not found | wrong email id")
     assert not email_blocked("Email Valid") and not email_blocked(None) and not email_blocked("")
+
+
+def test_any_error_note_blocks_sending():
+    from app.services.message_render import email_send_blocked
+    assert email_send_blocked("Email Valid") and email_send_blocked("BOUNCED: x") and not email_send_blocked("  ")

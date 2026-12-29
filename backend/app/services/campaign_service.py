@@ -19,7 +19,7 @@ from . import email_service, whatsapp_service
 from . import drug_email
 from .doctor_matcher import (DRUG_COLUMNS, NOT_IN_INDIA, SENDABLE_CLASSIFICATION, areas_label, doctor_areas, drug_relevant,
                              drug_sendable, eligibility, pick_auto_drug)
-from .message_render import (context_for, email_blocked, email_document, fact_guard, html_to_text, looks_like_html, plain_to_html,
+from .message_render import (context_for, email_send_blocked, email_document, fact_guard, html_to_text, looks_like_html, plain_to_html,
                              render, unresolved)
 from .whatsapp_service import ProviderNotConfigured, whatsapp_number
 
@@ -390,8 +390,8 @@ async def send_one(db, user: CurrentUser, message_id: str) -> dict[str, Any]:
     if left:
         return await _fail_before_send(db, m, "Unfilled variables: " + ", ".join(left))
 
-    if m["channel"] == "EMAIL" and email_blocked(doctor.get("sheet_error")):
-        return await _fail_before_send(db, m, f"Email not sent: the doctor's email is marked as not working ({doctor['sheet_error'][:120]}).")
+    if m["channel"] == "EMAIL" and email_send_blocked(doctor.get("sheet_error")):
+        return await _fail_before_send(db, m, f"Email not sent: the Error column has a note for this doctor ({doctor['sheet_error'][:120]}).")
     to = contact_for(doctor, m["channel"])
     if not to:
         return await _fail_before_send(db, m, "Doctor information is incomplete: no " +
