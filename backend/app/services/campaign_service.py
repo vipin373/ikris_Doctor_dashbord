@@ -16,6 +16,7 @@ from ..core.config import get_settings
 from ..core.security import CurrentUser
 from . import ai_message_service as ai
 from . import email_service, whatsapp_service
+from . import drug_email
 from .doctor_matcher import (DRUG_COLUMNS, NOT_IN_INDIA, SENDABLE_CLASSIFICATION, areas_label, doctor_areas, drug_relevant,
                              drug_sendable, eligibility, pick_auto_drug)
 from .message_render import (context_for, email_blocked, email_document, fact_guard, html_to_text, looks_like_html, plain_to_html,
@@ -177,6 +178,29 @@ async def create_campaign(db, user: CurrentUser, body: dict[str, Any]) -> dict[s
 
 
 # ------------------------------------------------------------------ generate
+_UPDATE_CACHE: dict[str, tuple[float, str]] = {}   # drug -> (time, html), kept 10 minutes
+
+
+async def drug_update_html(db, drug: dict, sender: dict | None) -> str:
+    """{{drug_update_email}}: the Drug Intelligence email (same as Drug Intelligence → Email) for this drug, with
+    the approvals of the same medicine by the other regulators. {{doctor_name}} inside is filled per doctor."""
+    key = f"{drug['id']}|{(sender or {}).get('name') or ''}"
+    hit = _UPDATE_CACHE.get(key)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    group = [drug]
+    if drug.get("molecule_key"):
+        others, _ = await db.select("fda_drugs", {"molecule_key": f"eq.{drug['molecule_key']}", "id": f"neq.{drug['id']}",
+                                                  "select": DRUG_COLUMNS})
+        order = {"FDA": 0, "EMA": 1, "PMDA": 2}
+        group += sorted(others or [], key=lambda d: order.get(d.get("regulator") or "FDA", 9))
+    html_body = drug_email.build(group[:5])["html"]
+    if len(_UPDATE_CACHE) > 200:
+        _UPDATE_CACHE.clear()
+    _UPDATE_CACHE[key] = (time.time(), html_body)
+    return html_body
+
+
 async def _build(db, user: CurrentUser, campaign: dict, cd: dict, doctor: dict, drug: dict | None, channel: str,
                  template: dict | None, sender: dict, manual: dict | None) -> dict[str, Any]:
     ctx = context_for(doctor, drug, sender)
@@ -192,6 +216,8 @@ async def _build(db, user: CurrentUser, campaign: dict, cd: dict, doctor: dict, 
         src_body = (manual or {}).get("body") if method == "MANUAL" else (template or {}).get("body")
         if not (src_body or "").strip():
             issues.append(issue("block", "Write the message first."))
+        if channel == "EMAIL" and drug and "{{drug_update_email}}" in (src_body or ""):
+            src_body = src_body.replace("{{drug_update_email}}", await drug_update_html(db, drug, sender))
         is_html = channel == "EMAIL" and looks_like_html(src_body)
         body, miss, unk = render(src_body or "", ctx, escape_html=is_html)
         if channel == "EMAIL" and not is_html:

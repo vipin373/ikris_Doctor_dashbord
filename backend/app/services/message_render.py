@@ -41,6 +41,7 @@ VARIABLES: list[tuple[str, str, str]] = [
     ("mechanism", "FDA", "Pharmacologic class / mechanism from the record (or a pointer to the prescribing information)"),
     ("read_link", "FDA", "Link to the full prescribing information (FDA: DailyMed label; EMA: EPAR product information; PMDA: PMDA page)"),
     ("listen_link", "FDA", "LISTEN link: page that reads the drug summary aloud"),
+    ("drug_update_email", "FDA", "Email only: the whole Ikris drug update (Dear Dr. …, drug facts, approvals incl. EMA / PMDA, indication, source)"),
     ("sender_name", "Sender", "Sender name"),
     ("sender_phone", "Sender", "Sender phone"),
     ("sender_email", "Sender", "Sender email"),

@@ -74,3 +74,22 @@ def test_layout_does_not_repeat_header_or_source():
     doc = email_document(body, drug, {"name": "Ikris Pharma Network"})
     assert doc.count("Source:") == 1
     assert "font-size:18px" not in doc and doc.count("Dear ") == 1   # header bar only, no second title in the body
+
+
+def test_drug_update_email_variable_is_known():
+    from app.services.message_render import VARIABLE_NAMES
+    assert "drug_update_email" in VARIABLE_NAMES
+
+
+def test_template_token_expands_to_the_drug_update(monkeypatch):
+    import asyncio
+    from app.services import campaign_service as cs
+    from app.services.message_render import render, context_for
+    drug = {"id": "d1", "regulator": "FDA", "drug_name": "Vanflyta", "generic_name": "quizartinib", "molecule_key": None,
+            "indication": "VANFLYTA is a kinase inhibitor indicated for the treatment of adult patients with AML.",
+            "approval_date": "2023-07-20", "manufacturer": "Daiichi Sankyo Inc."}
+    html_body = asyncio.run(cs.drug_update_html(None, drug, {"name": "Ikris Pharma Network"}))
+    out, missing, unknown = render("{{drug_update_email}}".replace("{{drug_update_email}}", html_body),
+                                   context_for({"doctor_name": "DR. ASHA RAO"}, drug, {}), escape_html=True)
+    assert "Dear Dr. Asha Rao," in out and "Dr. Dr." not in out and not missing and not unknown
+    assert "July 20, 2023" in out and "Daiichi Sankyo Inc." in out
